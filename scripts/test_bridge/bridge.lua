@@ -2,21 +2,21 @@
 -- mods folder next to the planner and writes case.lua (the draft's data file).
 -- It runs Calculate plan and Create blueprint through the GUI actions, builds
 -- the blueprint on a clear surface, measures the output and writes
--- script-output/afp-test/result.json, which the runner reads.
-local J=require('__auto-factory-planner__/scripts/generation')
+-- script-output/tfp-test/result.json, which the runner reads.
+local J=require('__tight-factory-planner__/scripts/generation')
 local TICKS_PER_MINUTE=3600
 
 local function describe(v) if type(v)=='string' then return v end return serpent.line(v,{nocode=true}) end
 
 return {setup=function(UI)
-local case_json=require('__afp-project-tests__/case')
+local case_json=require('__tfp-project-tests__/case')
 local case
 local t={phase='start'}
 
-local function click(action) UI.click{player_index=1,element={valid=true,type='button',tags={afp=true,action=action}}} end
+local function click(action) UI.click{player_index=1,element={valid=true,type='button',tags={tfp=true,action=action}}} end
 local function finish(result)
   result.name=case.name;result.warmup_ticks=t.warmup;result.window_ticks=t.window
-  helpers.write_file('afp-test/result.json',helpers.table_to_json(result),false)
+  helpers.write_file('tfp-test/result.json',helpers.table_to_json(result),false)
   script.on_nth_tick(1,nil)
 end
 
@@ -53,7 +53,7 @@ local function plan(e,p,s)
   local exported=#(stack.get_blueprint_entities() or {})
   if math.abs(exported-#s.plan.entities)>0.01*#s.plan.entities then finish{status='failed',stage='blueprint',error='blueprint has '..exported..' entities, plan has '..#s.plan.entities,calc_ticks=t.calc_ticks};return end
   t.blueprint=stack.export_stack()
-  helpers.write_file('afp-test/blueprint.txt',t.blueprint,false)
+  helpers.write_file('tfp-test/blueprint.txt',t.blueprint,false)
   local pl=s.plan
   local targets=s.targets
   if not targets or #targets==0 then targets={{key=s.target,rate=s.rate}} end
@@ -86,7 +86,7 @@ end
 
 local function build(e,p)
   local force=p.force
-  local surface=game.create_surface('afp-test',{default_enable_all_autoplace_controls=false,
+  local surface=game.create_surface('tfp-test',{default_enable_all_autoplace_controls=false,
     autoplace_settings={entity={treat_missing_as_default=false},tile={treat_missing_as_default=false},decorative={treat_missing_as_default=false}}})
   surface.generate_with_lab_tiles=true
   local inventory=game.create_inventory(1);local bp=inventory[1]
@@ -103,7 +103,7 @@ local function build(e,p)
   for _,ghost in pairs(ghosts) do
     made=made+1
     if ghost.valid and ghost.name=='entity-ghost' then
-      local meta=(ghost.tags or {}).afp_port
+      local meta=(ghost.tags or {}).tfp_port
       local items,entity=ghost.revive{raise_revive=false}
       if not entity and not failed then failed=ghost.valid and (ghost.ghost_name..' at '..serpent.line(ghost.position)..' chunk '..tostring(surface.is_chunk_generated({math.floor(ghost.position.x/32),math.floor(ghost.position.y/32)}))) or 'ghost invalid after revive' end
       if entity then
@@ -160,7 +160,11 @@ script.on_nth_tick(1,function(e)
     case=data;t.warmup=math.floor((case.warmup_minutes or 30)*TICKS_PER_MINUTE);t.window=math.floor((case.window_minutes or 30)*TICKS_PER_MINUTE)
   end
   local ok,err=pcall(function()
-    local p=game.players[1];local s=storage.afp and storage.afp[1]
+    local p=game.players[1]
+    if p and remote.interfaces['old-planner-settings'] and not (storage.tfp and storage.tfp[1]) then
+      storage.tfp=storage.tfp or {};storage.tfp[1]=remote.call('old-planner-settings','settings')
+    end
+    local s=storage.tfp and storage.tfp[1]
     if not (p and s) then finish{status='failed',stage='start',error='save has no planner settings for player 1'};return end
     if t.phase=='start' then start(e,p,s)
     elseif t.phase=='plan' then plan(e,p,s)

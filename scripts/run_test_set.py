@@ -4,8 +4,9 @@
 
 CASES_FOLDER holds one <name>.json per draft plus the save it names (kept outside Git).
 Each draft runs in its own folder under CASES_FOLDER/_runs. The runner installs the
-planner mod and the test bridge (scripts/test_bridge), starts the game with
---benchmark, and reads script-output/afp-test/result.json from the bridge.
+planner mod, the test bridge (scripts/test_bridge) and a stub (scripts/test_migrate) that
+carries the settings the saves hold under the old mod name, starts the game with
+--benchmark, and reads script-output/tfp-test/result.json from the bridge.
 Baselines live in scripts/test_set_baselines.json.
 """
 import argparse
@@ -19,12 +20,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = Path(__file__).resolve().parent / "test_bridge"
+MIGRATE = Path(__file__).resolve().parent / "test_migrate"
 BASELINES = Path(__file__).resolve().parent / "test_set_baselines.json"
 GAME_MODS = ["base", "elevated-rails", "quality", "space-age"]
 RATE_FLOOR = 0.95
 TIME_LIMIT = 2.0
 TICKS_PER_MINUTE = 3600
-RESULT = Path("script-output") / "afp-test" / "result.json"
+RESULT = Path("script-output") / "tfp-test" / "result.json"
 
 
 def load_baselines():
@@ -49,13 +51,14 @@ def prepare(draft, run, mod_source, game_root):
     mods = run / "mods"
     mods.mkdir(parents=True)
     version = json.loads((mod_source / "info.json").read_text())["version"]
-    shutil.copytree(mod_source, mods / f"auto-factory-planner_{version}")
-    bridge = mods / "afp-project-tests_0.0.1"
+    shutil.copytree(mod_source, mods / f"tight-factory-planner_{version}")
+    bridge = mods / "tfp-project-tests_0.0.1"
     shutil.copytree(BRIDGE, bridge)
     case = {k: v for k, v in draft.items() if not k.startswith("_")}
     (bridge / "case.lua").write_text("return [=====[" + json.dumps(case) + "]=====]\n")
+    shutil.copytree(MIGRATE, mods / "auto-factory-planner_0.0.1")
     names = [m for m in GAME_MODS if (game_root / "data" / m / "info.json").exists()]
-    names += ["auto-factory-planner", "afp-project-tests"]
+    names += ["tight-factory-planner", "tfp-project-tests", "auto-factory-planner"]
     (mods / "mod-list.json").write_text(json.dumps({"mods": [{"name": n, "enabled": True} for n in names]}))
     (run / "config.ini").write_text(
         "[path]\nread-data=__PATH__system-read-data__\nwrite-data=" + run.as_posix() + "\n")

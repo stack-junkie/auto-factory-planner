@@ -29,7 +29,7 @@ function B.planning(c,plan,full,s)
   return B.ceiling(c)
 end
 local function labelled(e,key)
-  local text=e.tags and e.tags.afp_stream
+  local text=e.tags and e.tags.tfp_stream
   if not text then return true end
   for value in text:gmatch('[^|]+')do if value==key then return true end end
   return false
@@ -237,7 +237,7 @@ function B.apply(c,g,plan)
     end end
     local needed=math.max(required,demanded);local sent=send(a,source,sink,needed)
     plan.belt_flow.networks[key]={supply=required,demand=demanded,delivered=sent}
-    if sent<needed-eps then if g.debug_layout then helpers.write_file('belt-flow-failure.json',helpers.table_to_json{key=key,required=needed,supply=required,demand=demanded,sent=sent,entities=g.entities,ports=plan.ports,nodes=plan.nodes,rows=plan.production_rows},false)end;log('AFP BELT FLOW '..key..' missing='..(needed-sent));U.fail('belt-flow',U.name(key),U.fmt(needed-sent))end
+    if sent<needed-eps then if g.debug_layout then helpers.write_file('belt-flow-failure.json',helpers.table_to_json{key=key,required=needed,supply=required,demand=demanded,sent=sent,entities=g.entities,ports=plan.ports,nodes=plan.nodes,rows=plan.production_rows},false)end;log('TFP BELT FLOW '..key..' missing='..(needed-sent));U.fail('belt-flow',U.name(key),U.fmt(needed-sent))end
     local feeding={}
     for _,m in ipairs(meters)do local total=0;for _,e in ipairs(m.refs)do total=total+e.initial-e.cap end
       loads[m.id][m.half][m.slot]=loads[m.id][m.half][m.slot]+total

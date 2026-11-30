@@ -7,7 +7,7 @@ local function reach(p)return prototypes.entity[p.name].get_max_wire_distance('n
 -- considering relays. Entity insertion order must not determine wire routes.
 function N.connect(g,poles,models,free,place,detour)
   if #poles==0 then return end
-  poles[1].tags=poles[1].tags or{};poles[1].tags.afp_power=true
+  poles[1].tags=poles[1].tags or{};poles[1].tags.tfp_power=true
   local parent,degrees,by_id={},{},{}
   for _,p in ipairs(poles)do local id=p.entity_number;parent[id]=id;by_id[id]=p end
   local function root(id)

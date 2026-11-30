@@ -1,6 +1,6 @@
 local U=require("scripts.util")
 local G={};G.__index=G
-script.register_metatable("afp-geometry",G)
+script.register_metatable("tfp-geometry",G)
 G.dx={0,1,0,-1};G.dy={-1,0,1,0}
 function G.new() return setmetatable({entities={},occupied={},reserved={},fluid_ports={},tunnels={},electric={},minx=0,miny=0,maxx=0,maxy=0},G) end
 function G.cell(x,y) return x..","..y end
@@ -20,7 +20,7 @@ end
 function G:reserve(x,y,id,fluid)
   local k=G.cell(x,y)
   if self.reserved[k] and self.reserved[k]~=id then
-    log('AFP reservation overlap '..k..' '..self.reserved[k]..' / '..id)
+    log('TFP reservation overlap '..k..' '..self.reserved[k]..' / '..id)
     U.fail("layout-ports")
   end
   self.reserved[k]=id;if fluid then self.fluid_ports[k]=fluid end
@@ -52,7 +52,7 @@ function G:add(name,x,y,d,extra,key)
   local p=prototypes.entity[name];if not p then U.fail("infrastructure",name) end
   local w,h=p.tile_width,p.tile_height;if (d or 0)%8==4 then w,h=h,w end
   local left,top=math.floor(x-w/2+1e-6),math.floor(y-h/2+1e-6)
-  if self.plot_strip and not(extra and extra.tags and extra.tags.afp_roboport)then
+  if self.plot_strip and not(extra and extra.tags and extra.tags.tfp_roboport)then
     local lo=self.plot_strip.axis=='x'and left or top
     local hi=lo+(self.plot_strip.axis=='x'and w or h)
     if lo<self.plot_strip.min or hi>self.plot_strip.max then U.fail('layout-ports')end
@@ -66,18 +66,18 @@ function G:add(name,x,y,d,extra,key)
   end end
   local e={entity_number=#self.entities+1,name=name,position={x=x,y=y},direction=d or 0,quality="normal"}
   for k,v in pairs(extra or {}) do e[k]=v end
-  if extra and extra.recipe then e.tags=e.tags or {};e.tags.afp_process=extra.recipe end
+  if extra and extra.recipe then e.tags=e.tags or {};e.tags.tfp_process=extra.recipe end
   if key then
     local keys={}
     if type(key)=='string' then keys[U.base_key(key)]=true
     else for _,entry in ipairs(key) do keys[U.base_key(type(entry)=='table' and entry.key or entry)]=true end end
-    e.tags=e.tags or {};e.tags.afp_stream=table.concat(U.sorted(keys),'|')
-    if type(key)=='string'and U.split(key)=='fluid'then e.tags.afp_network=key end
+    e.tags=e.tags or {};e.tags.tfp_stream=table.concat(U.sorted(keys),'|')
+    if type(key)=='string'and U.split(key)=='fluid'then e.tags.tfp_network=key end
   end
   self.entities[#self.entities+1]=e
-  local labels={};for value in((e.tags and e.tags.afp_stream)or''):gmatch('[^|]+')do labels[#labels+1]=value end
+  local labels={};for value in((e.tags and e.tags.tfp_stream)or''):gmatch('[^|]+')do labels[#labels+1]=value end
   local item_keys=items(labels)
-  local fluid=type(key)=='string'and U.split(key)=='fluid'and key or e.tags and e.tags.afp_network
+  local fluid=type(key)=='string'and U.split(key)=='fluid'and key or e.tags and e.tags.tfp_network
   if not fluid and #labels==1 and U.split(labels[1])=='fluid'then fluid=labels[1]end
   local marker={entity=e,fluid=fluid,items=next(item_keys)and item_keys or nil}
   for a=left,left+w-1 do for b=top,top+h-1 do self.occupied[G.cell(a,b)]=marker end end
@@ -113,7 +113,7 @@ function G:item_edges_valid()
     local other=self.occupied[G.cell(tonumber(x)+G.dx[d+1],tonumber(y)+G.dy[d+1])]
     if other and other.entity~=marker.entity and other.items and prototypes.entity[other.entity.name].type~='inserter'
       and(other.entity.direction or 0)~=((marker.entity.direction or 0)+8)%16 and not accepts(marker.items,other.items)then
-      log('AFP ITEM NETWORK CONTACT '..cell..' '..marker.entity.name..' -> '..other.entity.name)
+      log('TFP ITEM NETWORK CONTACT '..cell..' '..marker.entity.name..' -> '..other.entity.name)
       return false
     end
   end end

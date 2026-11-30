@@ -167,7 +167,7 @@ function Inputs.inactive(g,s,plan)
     local x,y=pin.position.x-offset.x,pin.position.y-offset.y
     x,y=math.floor(x*rx+y*ry+1e-6),math.floor(x*mx+y*my+1e-6)
     local d=(pin.direction-turns*4)%16;if mirror then d=(8-d)%16 end
-    g:tile(pin.name,x,y,d,{tags={afp_port={key=pin.key,kind='in',section=pin.section,index=pin.index,inactive=true}}},pin.key)
+    g:tile(pin.name,x,y,d,{tags={tfp_port={key=pin.key,kind='in',section=pin.section,index=pin.index,inactive=true}}},pin.key)
     local id='inactive/'..pin.id
     local fluid=U.split(pin.key)=='fluid' and pin.key or nil
     if fluid then
@@ -197,7 +197,7 @@ function Inputs.finish(g,s,plan)
     local d=e.direction or 0;if mirror then d=(8-d)%16 end;pin.direction=(d+turns*4)%16
     local heading=s._mall_compact_axes and 8 or 4;if mirror then heading=(8-heading)%16 end
     pin.heading=pin.heading or (heading+turns*4)%16
-    e.tags.afp_port.index=pin.index
+    e.tags.tfp_port.index=pin.index
   end end
   plan.project_inputs=pins
 end

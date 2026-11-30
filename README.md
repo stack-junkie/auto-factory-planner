@@ -1,8 +1,8 @@
-# Auto Factory Planner
+# Tight Factory Planner
 
-A community fork of DefGh’s Factorio mod. Choose products and target rates, review the production chain, then generate a blueprint or apply the plan through a factory controller. This fork improves belt routing, standalone plot sizing, and assembler counts when two ingredients share a feed.
+A community fork of DefGh’s Auto Factory Planner for Factorio, with tighter layouts. Choose products and target rates, review the production chain, then generate a blueprint or apply the plan through a factory controller. This fork improves belt routing, standalone plot sizing, and assembler counts when two ingredients share a feed.
 
-Requires Factorio 2.1.23 or later in the 2.1 series. Space Age is optional. The mod keeps its original ID, `auto-factory-planner`, so existing drafts and saves can use it.
+Requires Factorio 2.1.23 or later in the 2.1 series. Space Age is optional. The mod has its own ID, `tight-factory-planner`, its own `tfp-` prototypes and its own hotkey (Ctrl+Shift+G), so it can be enabled in the same game as Auto Factory Planner. Drafts saved under the old mod do not carry over.
 
 ## Install on Windows
 

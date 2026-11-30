@@ -320,7 +320,7 @@ local function cell(c,s,group,pool,targets,belt)
       local selected=pick(pool,c,key,m.remaining)
       if not selected then U.fail('mall-final',p.localised_name) end
       local sink=arm(g,selected,v.x,v.y,v.dx,v.dy,key,true)
-      local box=g:tile(chest.name,v.x+v.dx,v.y+v.dy,0,{bar=target.stacks,tags={afp_mall={key=U.base_key(key),stacks=target.stacks}}},key)
+      local box=g:tile(chest.name,v.x+v.dx,v.y+v.dy,0,{bar=target.stacks,tags={tfp_mall={key=U.base_key(key),stacks=target.stacks}}},key)
       m.stock={x=v.x+v.dx,y=v.y+v.dy,w=1,h=1};m.chest=box
       m.row.output_inserters[#m.row.output_inserters+1]=sink.entity_number
       stocks[#stocks+1]={key=U.base_key(key),stock=target.stock,stacks=target.stacks,chest=box.entity_number,inserter=sink.entity_number}
@@ -375,7 +375,7 @@ local function cell(c,s,group,pool,targets,belt)
         end
       end
       if not chosen then
-        log('AFP MALL NO TERMINAL '..m.node.recipe..' '..m.node.id..' '..key..' output='..tostring(output))
+        log('TFP MALL NO TERMINAL '..m.node.recipe..' '..m.node.id..' '..key..' output='..tostring(output))
         U.fail('item-ports',c.machines[m.node.machine].localised_name)
       end
       local v=chosen;local dx,dy=v.dx,v.dy
@@ -392,8 +392,8 @@ local function cell(c,s,group,pool,targets,belt)
     end
   end
   for _,m in ipairs(machines) do
-    if m.node.local_supply and m.remaining>epsilon then log('AFP incomplete direct output '..m.node.id..' '..m.remaining);U.fail('item-ports',c.machines[m.node.machine].localised_name)end
-    for key,amount in pairs(m.need)do if amount>epsilon and key:match('^item@100%d+:')then log('AFP incomplete direct input '..m.node.id..' '..key..' '..amount);U.fail('item-ports',c.machines[m.node.machine].localised_name)end end
+    if m.node.local_supply and m.remaining>epsilon then log('TFP incomplete direct output '..m.node.id..' '..m.remaining);U.fail('item-ports',c.machines[m.node.machine].localised_name)end
+    for key,amount in pairs(m.need)do if amount>epsilon and key:match('^item@100%d+:')then log('TFP incomplete direct input '..m.node.id..' '..key..' '..amount);U.fail('item-ports',c.machines[m.node.machine].localised_name)end end
     -- Output inventories and high-rate inputs get their edge slots first.
     if m.remaining>epsilon then terminal(m,m.key,m.remaining,true) end
     for _,key in ipairs(U.sorted(m.need)) do if m.need[key]>epsilon then terminal(m,key,m.need[key],false) end end
@@ -422,7 +422,7 @@ function ML.begin(g,events,c,s,plan,equipment,turns,mirror)
   local function add(group)
     local ok,part=pcall(build_group,group)
     if not ok then
-      if not s._legacy_cells and not s._legacy_rows and not s._legacy_bus and type(part)=='table'and part[1]=='afp-error.item-ports'and group.parts and #group.parts>1 then
+      if not s._legacy_cells and not s._legacy_rows and not s._legacy_bus and type(part)=='table'and part[1]=='tfp-error.item-ports'and group.parts and #group.parts>1 then
         for _,separate in ipairs(group.parts)do add(separate)end;return
       else
         error(part,0)
@@ -716,7 +716,7 @@ function ML.begin(g,events,c,s,plan,equipment,turns,mirror)
         end
         local d=step>0 and 8 or 0;local y=from
         while (to-y)*step>=0 do
-          if not g:free(x,y)then log('AFP MIX OCCUPIED '..ci..' '..key..' '..x..','..y..' '..tostring(g.reserved[G.cell(x,y)]));U.fail('layout-ports')end
+          if not g:free(x,y)then log('TFP MIX OCCUPIED '..ci..' '..key..' '..x..','..y..' '..tostring(g.reserved[G.cell(x,y)]));U.fail('layout-ports')end
           local nexty=y+step
           if (to-nexty)*step>=0 and not g:free(x,nexty)then
             while (to-nexty)*step>=0 and not g:free(x,nexty)do nexty=nexty+step end
@@ -724,7 +724,7 @@ function ML.begin(g,events,c,s,plan,equipment,turns,mirror)
               nexty=nexty+step
               while (to-nexty)*step>=0 and not g:free(x,nexty)do nexty=nexty+step end
             end end
-            if (to-nexty)*step<0 or math.abs(nexty-y)>equipment.underground.max_underground_distance then log('AFP MIX LEG BLOCKED '..ci..' '..key..' x='..x..' from='..from..' to='..to..' blocked='..y..'/'..nexty);U.fail('infrastructure',equipment.underground.name)end
+            if (to-nexty)*step<0 or math.abs(nexty-y)>equipment.underground.max_underground_distance then log('TFP MIX LEG BLOCKED '..ci..' '..key..' x='..x..' from='..from..' to='..to..' blocked='..y..'/'..nexty);U.fail('infrastructure',equipment.underground.name)end
             g:tile(equipment.underground.name,x,y,d,{type='input'},key);g:tile(equipment.underground.name,x,nexty,d,{type='output'},key)
             g:tunnel('item',x,y,x,nexty);y=nexty+step
           else g:tile(equipment.belt.name,x,y,d,nil,key);y=y+step end
@@ -733,7 +733,7 @@ function ML.begin(g,events,c,s,plan,equipment,turns,mirror)
       local function mixed_line(junction)
         if plan.rate_search and s._shape_rows=='double'then
           local made=Router.route(g,{x=junction.x,y=junction.y,d=1,plain=true},junction.port,'item',junction.keys,equipment.belt,equipment.underground,junction.port.id,false,12000)
-          for _,e in ipairs(made)do e.tags=e.tags or{};e.tags.afp_stream=table.concat(junction.keys,'|')end
+          for _,e in ipairs(made)do e.tags=e.tags or{};e.tags.tfp_stream=table.concat(junction.keys,'|')end
           return
         end
         local x,y=junction.x,junction.y;local last=junction.port.x
@@ -883,7 +883,7 @@ function ML.begin(g,events,c,s,plan,equipment,turns,mirror)
       local cut=cuts[ci]
       if cut and cut.lo<b.first then ci=ci+1
       elseif cut and y==cut.lo then
-        if cut.hi-cut.lo>equipment.underground.max_underground_distance then log('AFP BUS CROSSING TOO LONG '..key..' '..cut.lo..'/'..cut.hi);U.fail('infrastructure',equipment.underground.name)end
+        if cut.hi-cut.lo>equipment.underground.max_underground_distance then log('TFP BUS CROSSING TOO LONG '..key..' '..cut.lo..'/'..cut.hi);U.fail('infrastructure',equipment.underground.name)end
         g:tile(equipment.underground.name,b.x,cut.lo,b.direction,{type=b.direction==8 and'input'or'output'},key)
         g:tile(equipment.underground.name,b.x,cut.hi,b.direction,{type=b.direction==8 and'output'or'input'},key)
         g:tunnel('item',b.x,cut.lo,b.x,cut.hi);y=cut.hi+1;ci=ci+1

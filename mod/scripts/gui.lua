@@ -13,27 +13,27 @@ local Preferences=require('scripts.preferences')
 local Grid=require('scripts.grid')
 local UI={}
 local ui_sessions={}
-local function T(k,...) return {"afp."..k,...} end
+local function T(k,...) return {"tfp."..k,...} end
 local function button(parent,caption,action,extra)
-  local tags={afp=true,action=action};for k,v in pairs(extra or {}) do tags[k]=v end
+  local tags={tfp=true,action=action};for k,v in pairs(extra or {}) do tags[k]=v end
   return parent.add{type="button",caption=caption,tags=tags}
 end
 local function label(parent,caption) return parent.add{type="label",caption=caption} end
 local function fresh(p,controller)
-  local defaults=Preferences.get(p.index,storage.afp and storage.afp[p.index])
+  local defaults=Preferences.get(p.index,storage.tfp and storage.tfp[p.index])
   local robots=true
-  local anchor=storage.afp_grid_anchors and storage.afp_grid_anchors[p.index]
+  local anchor=storage.tfp_grid_anchors and storage.tfp_grid_anchors[p.index]
   if anchor and anchor.surface~=p.surface.index then anchor=nil end
   return {phase='goal',mode='rate',decisions={},thresholds={},infrastructure=anchor and {roboport=anchor.name}or{},rate=60,growth_direction=defaults.growth_direction,
     max_width=Projects.default_width(anchor and anchor.name),roboports=robots,snap_grid=true,grid_anchor=U.copy(anchor),layout_search=true}
 end
 local function state(p)
-  storage.afp=storage.afp or {};storage.afp[p.index]=storage.afp[p.index] or fresh(p)
-  return storage.afp[p.index]
+  storage.tfp=storage.tfp or {};storage.tfp[p.index]=storage.tfp[p.index] or fresh(p)
+  return storage.tfp[p.index]
 end
 function UI.close(p)
-  local frame=p.gui.screen.afp
-  if frame then local s=storage.afp and storage.afp[p.index];if s then s.ui_location=U.copy(frame.location)end;frame.destroy()end
+  local frame=p.gui.screen.tfp
+  if frame then local s=storage.tfp and storage.tfp[p.index];if s then s.ui_location=U.copy(frame.location)end;frame.destroy()end
 end
 local function clear_marks(s)
   for _,r in pairs(s.markers or {}) do if r.valid then r.destroy() end end;s.markers={}
@@ -51,13 +51,13 @@ local function generation_panel(parent,p,s,width,height)
   panel.add{type="label",name="count",caption=""}
   local controls=panel.add{type="flow",name="controls"}
   for _,spec in ipairs({{"play","auto-play","job-play"},{"next","next-step","job-next"},{"cancel","cancel-generation","job-cancel"},{"replay","replay","job-replay"},{"settings","back-settings","job-settings"}}) do
-    controls.add{type="button",name=spec[1],caption=T(spec[2]),tags={afp=true,action=spec[3]}}
+    controls.add{type="button",name=spec[1],caption=T(spec[2]),tags={tfp=true,action=spec[3]}}
   end
   local camera=panel.add{type="camera",name="camera",position=j.view.position,surface_index=j.surface.index,zoom=j.view.zoom}
   camera.style.width=width-70;camera.style.height=camera_height
   local view=panel.add{type="flow"}
   for _,spec in ipairs({{"fit","fit-view"},{"focus","follow-step"},{"zoom-in","zoom-in"},{"zoom-out","zoom-out"},{"left","pan-left"},{"up","pan-up"},{"down","pan-down"},{"right","pan-right"}}) do
-    local b=view.add{type="button",caption=T(spec[2]),tags={afp=true,action="job-"..spec[1]}}
+    local b=view.add{type="button",caption=T(spec[2]),tags={tfp=true,action="job-"..spec[1]}}
     b.style.minimal_width=32;if spec[1]~="fit" and spec[1]~="focus" then b.style.width=40 end
   end
   local diagnostic=panel.add{type="label",name="diagnostic",caption=J.diagnostics(j)};diagnostic.style.single_line=false;diagnostic.style.maximal_width=width-70
@@ -72,7 +72,7 @@ local function update_difference(s)
   if s.ui_changes or s.ui_diff_error or not s.plan or not s.plan.entities then return end
   if not s.project_id then s.ui_changes={keep=0,add=#s.plan.entities,remove=0};return end
   local ok,result=pcall(function()
-    local project=storage.afp_projects[s.project_id]
+    local project=storage.tfp_projects[s.project_id]
     local entities=Projects.preview(s.project_id,s,s.plan)
     local keep,retire=Reconcile.partition(project,entities,Grid.reference(s));local kept=0
     for _ in pairs(keep) do kept=kept+1 end
@@ -81,9 +81,9 @@ local function update_difference(s)
   if ok then s.ui_changes=result else s.ui_diff_error=result end
 end
 function UI.update(p)
-  local s=state(p);local j=s.job;local frame=p.gui.screen.afp
+  local s=state(p);local j=s.job;local frame=p.gui.screen.tfp
   if frame and frame.valid and frame.meta and frame.meta.project_status and s.project_id then
-    local project=storage.afp_projects and storage.afp_projects[s.project_id]
+    local project=storage.tfp_projects and storage.tfp_projects[s.project_id]
     frame.meta.project_status.caption=project and {"",T('project-number',project.id),' · ',T('project-'..project.status)} or T('project-missing')
   end
   if frame and frame.meta then
@@ -91,7 +91,7 @@ function UI.update(p)
     if frame.meta.calculation then frame.meta.calculation.caption=T(j and j.status=='done'and 'state-plan-ready'or j and(j.status=='running'or j.status=='retry')and'state-generating'or'state-needs-plan')end
   end
   if frame and frame.footer and frame.footer.demolish then
-    frame.footer.demolish.enabled=Projects.can_demolish(storage.afp_projects and storage.afp_projects[s.project_id])
+    frame.footer.demolish.enabled=Projects.can_demolish(storage.tfp_projects and storage.tfp_projects[s.project_id])
   end
   local body=View.body(frame,s)
   if not j or not body or not body.generation then return end
@@ -135,15 +135,15 @@ local function initialise_ui(p,s)
   end
 end
 local function goals_valid(c,s)
-  for _,route in ipairs(s.conversions or{})do if not route.rate or route.rate<=0 or route.rate>1000000 then return false,{'afp-error.conversion-rate'}end end
+  for _,route in ipairs(s.conversions or{})do if not route.rate or route.rate<=0 or route.rate>1000000 then return false,{'tfp-error.conversion-rate'}end end
   if s.mode=='mall' then
     if not s.project_id or not s.targets or #s.targets==0 then return false end
-    if #s.targets>50 then return false,{'afp-error.mall-targets'} end
+    if #s.targets>50 then return false,{'tfp-error.mall-targets'} end
     local seen={}
     for _,target in ipairs(s.targets) do
-      if not target.key or U.split(target.key)~='item' then return false,{'afp-error.target'} end
-      if not target.stacks or target.stacks<1 or target.stacks%1~=0 then return false,{'afp-error.mall-stock'} end
-      if seen[target.key] then return false,{'afp-error.duplicate-target',U.name(target.key)} end;seen[target.key]=true
+      if not target.key or U.split(target.key)~='item' then return false,{'tfp-error.target'} end
+      if not target.stacks or target.stacks<1 or target.stacks%1~=0 then return false,{'tfp-error.mall-stock'} end
+      if seen[target.key] then return false,{'tfp-error.duplicate-target',U.name(target.key)} end;seen[target.key]=true
       local ok,err=pcall(Mall.chest,c,s,target.stacks);if not ok then return false,err end
     end
     if #M.unavailable(c,s)>0 then return false end
@@ -153,8 +153,8 @@ local function goals_valid(c,s)
   local seen={}
   for _,target in ipairs(M.targets(s))do
     if not target.key then return false end
-    if not target.rate or target.rate<=0 or target.rate>1000000 then return false,{'afp-error.rate'}end
-    if seen[target.key]then return false,{'afp-error.duplicate-target',U.name(target.key)}end;seen[target.key]=true
+    if not target.rate or target.rate<=0 or target.rate>1000000 then return false,{'tfp-error.rate'}end
+    if seen[target.key]then return false,{'tfp-error.duplicate-target',U.name(target.key)}end;seen[target.key]=true
   end
   return true
 end
@@ -164,7 +164,7 @@ local function invalidate(s)
   if s.phase=='generation' or s.phase=='preview' then s.phase='ports' end
 end
 local function refresh_products(p,s)
-  local frame=p.gui.screen.afp;local body=View.body(frame,s)
+  local frame=p.gui.screen.tfp;local body=View.body(frame,s)
   if not body then return end
   local c=C.build(p.force);local valid,err=goals_valid(c,s)
   if body.product_validation then body.product_validation.caption=err or '';body.product_validation.visible=err~=nil end
@@ -175,7 +175,7 @@ end
 function UI.open(p)
   local s=state(p)
   if s.project_id then
-    local project=storage.afp_projects and storage.afp_projects[s.project_id]
+    local project=storage.tfp_projects and storage.tfp_projects[s.project_id]
     if not (project and project.anchor and project.anchor.valid) then
       invalidate(s)
       s.project_id=nil
@@ -194,7 +194,7 @@ function UI.open(p)
     s.pending_port=nil
   elseif s.pending_port then
     s.pending_port=nil
-    if p.cursor_stack and p.cursor_stack.valid_for_read and p.cursor_stack.name=='afp-port' then p.clear_cursor() end
+    if p.cursor_stack and p.cursor_stack.valid_for_read and p.cursor_stack.name=='tfp-port' then p.clear_cursor() end
   end
   local c=C.build(p.force);Chain.prepare(c,s);local unavailable=M.unavailable(c,s)
   if #unavailable>0 then
@@ -205,26 +205,26 @@ function UI.open(p)
   local height=math.max(300,math.floor(p.display_resolution.height/p.display_scale)-80)
   local width=math.min(1180,math.max(420,math.floor(p.display_resolution.width/p.display_scale)-60))
   s.display={width=p.display_resolution.width,height=p.display_resolution.height,scale=p.display_scale}
-  local frame=p.gui.screen.afp
+  local frame=p.gui.screen.tfp
   local reuse=frame and frame.valid and frame.tags.chain_cards==2 and s.ui_tab=='chain'and frame.tags.tab=='chain'and frame.tags.project==(s.project_id or 0)and frame.tags.width==width and frame.tags.height==height
   if not reuse then
-  UI.close(p);frame=p.gui.screen.add{type='frame',name='afp',direction='vertical',tags={tab=s.ui_tab,project=s.project_id or 0,width=width,height=height,chain_cards=2}}
+  UI.close(p);frame=p.gui.screen.add{type='frame',name='tfp',direction='vertical',tags={tab=s.ui_tab,project=s.project_id or 0,width=width,height=height,chain_cards=2}}
   if s.ui_location then frame.location=s.ui_location else frame.auto_center=true end
   frame.style.maximal_height=height;frame.style.width=width
   local head=frame.add{type='flow'}
   local heading=label(head,T('title'));heading.style.font='heading-1'
   local drag=head.add{type='empty-widget',style='draggable_space_header'};drag.style.horizontally_stretchable=true;drag.style.height=24;drag.drag_target=frame
-  head.add{type='sprite-button',sprite='utility/close',style='frame_action_button',tags={afp=true,action='close'}}
+  head.add{type='sprite-button',sprite='utility/close',style='frame_action_button',tags={tfp=true,action='close'}}
   local meta=frame.add{type='flow',name='meta',direction=width>=1000 and'horizontal'or'vertical'}
   if s.project_id then meta.add{type='label',name='project_status',caption=''} end
   local spacer=meta.add{type='empty-widget'};spacer.style.horizontally_stretchable=true
   meta.add{type='label',name='draft',caption=T(s.ui_dirty==false and 'draft-saved' or 'draft-dirty')}
   meta.add{type='label',name='calculation',caption=''}
-  local pane=frame.add{type='tabbed-pane',name='afp_tabs',tags={afp=true,action='tab'}}
+  local pane=frame.add{type='tabbed-pane',name='tfp_tabs',tags={tfp=true,action='tab'}}
   pane.style.width=width-24
   for i,name in ipairs(View.tabs) do
     local tab=pane.add{type='tab',caption=T('tab-'..name)}
-    local body=pane.add{type='scroll-pane',name='afp_'..name,direction='vertical',horizontal_scroll_policy='never'}
+    local body=pane.add{type='scroll-pane',name='tfp_'..name,direction='vertical',horizontal_scroll_policy='never'}
     body.style.width=width-40;body.style.maximal_height=height-190
     pane.add_tab(tab,body)
     if name==s.ui_tab then
@@ -247,14 +247,14 @@ function UI.open(p)
   end
   if s.ui_tab=='chain'and not s.plan and not s.ui_model and not s.ui_model_error then s.ui_model_due=s.ui_model_due or game.tick+15 end
   local footer=frame.footer or frame.add{type='flow',name='footer',direction=width<700 and'vertical'or'horizontal'};footer.clear();button(footer,T('new'),'new')
-  if s.project_id then footer.add{type='button',name='demolish',caption=T('demolish-project'),tooltip=T('demolish-project-hint'),style='red_button',tags={afp=true,action='project-demolish'}}end
+  if s.project_id then footer.add{type='button',name='demolish',caption=T('demolish-project'),tooltip=T('demolish-project-hint'),style='red_button',tags={tfp=true,action='project-demolish'}}end
   local space=footer.add{type='empty-widget'};space.style.horizontally_stretchable=true
   local _,pending=View.resources(c,s);local valid=goals_valid(c,s)
   if s.ui_tab=='chain'then button(footer,T('tab-layout'),'calculate').enabled=valid and not pending end
   if s.ui_tab~='update' or not s.job then
     local action=s.ui_tab=='products' and 'start' or s.ui_tab=='chain'and'preview'or pending and 'start' or 'preview'
     local caption=action=='start' and T('chain-next') or action=='calculate' and T('calculate') or T('compute-plan')
-    local primary=footer.add{type='button',name='primary',caption=caption,style='confirm_button',tags={afp=true,action=action}}
+    local primary=footer.add{type='button',name='primary',caption=caption,style='confirm_button',tags={tfp=true,action=action}}
     primary.enabled=valid and not(s.ui_tab=='chain'and pending) and (action~='calculate' or not pending) and true or false
   end
   p.opened=frame;View.filter(p,s);UI.update(p)
@@ -272,11 +272,11 @@ function UI.open_project(p,project)
     s.project_settings_revision=project.settings_revision or 0;s.ui_dirty=project.copied_settings~=nil or project.status=='demolished'or project.demolishing or false
     s.decisions=s.decisions or {};s.thresholds=s.thresholds or {};s.infrastructure=s.infrastructure or {}
     if s.target then s.signal=U.signal(s.target) end
-    storage.afp[p.index]=s
+    storage.tfp[p.index]=s
     local c=C.build(p.force)
     if s.target and #M.unavailable(c,s)==0 and not select(2,Chain.resources(c,s))then
       local ok,err=pcall(calculate,p,s)
-      if not ok then s.plan=nil;s.phase='chain';s.error=type(err)=='table'and err or {'afp-error.unexpected',tostring(err)}end
+      if not ok then s.plan=nil;s.phase='chain';s.error=type(err)=='table'and err or {'tfp-error.unexpected',tostring(err)}end
     end
     s.ui_tab='chain'
   end
@@ -285,10 +285,10 @@ end
 function UI.paste_settings(event)
   local source,destination=event.source,event.destination
   if not source or not source.valid or not destination or not destination.valid or source==destination
-    or source.name~='afp-controller'or destination.name~='afp-controller'then return end
+    or source.name~='tfp-controller'or destination.name~='tfp-controller'then return end
   local p=game.get_player(event.player_index);if not p then return end
   local ok,project=pcall(Projects.copy_settings,source,destination,p.index)
-  if not ok then p.print(type(project)=='table'and project or {'afp-error.unexpected',tostring(project)});return end
+  if not ok then p.print(type(project)=='table'and project or {'tfp-error.unexpected',tostring(project)});return end
   if not project then p.print(T('settings-empty'));return end
   Preferences.remember(p.index,project.copied_settings)
   UI.open_project(p,project);p.print(T('settings-copied'))
@@ -304,13 +304,13 @@ local function run(p,fn)
   local s=state(p);s.error=nil
   local ok,err=pcall(fn,s)
   if not ok then
-    s.error=type(err)=="table" and err or {"afp-error.unexpected",tostring(err)}
-    log("AFP: "..(type(err)=="table" and serpent.line(err) or tostring(err)))
+    s.error=type(err)=="table" and err or {"tfp-error.unexpected",tostring(err)}
+    log("TFP: "..(type(err)=="table" and serpent.line(err) or tostring(err)))
   end
   if not s.pending_port then UI.open(p) end
 end
 function UI.click(e)
-  local el=e.element;if not el or not el.valid or not el.tags.afp then return end
+  local el=e.element;if not el or not el.valid or not el.tags.tfp then return end
   -- Native pickers, drop-downs and text fields also emit on_gui_click.
   -- Rebuilding the window here dismisses their native editing interface.
   if el.type~="button" and el.type~='sprite-button' then return end
@@ -325,7 +325,7 @@ function UI.click(e)
     elseif a=="new" then
       local id,revision,settings_revision,width,paving,mode=s.project_id,s.project_revision,s.project_settings_revision,s.max_width,s.paving,s.mode
       Preferences.remember(p.index,s)
-      UI.close(p);J.remove(s);clear_marks(s);storage.afp[p.index]=nil
+      UI.close(p);J.remove(s);clear_marks(s);storage.tfp[p.index]=nil
       local fresh=state(p);fresh.paving=paving;fresh.mode=mode;fresh.ui_tab='products';fresh.ui_dirty=true
       if id then fresh.project_id=id;fresh.project_revision=revision;fresh.project_settings_revision=settings_revision;fresh.max_width=width end
       return
@@ -358,7 +358,7 @@ function UI.click(e)
       local pin=s.manual_ports and s.manual_ports[t.id]
       s.port_origin=s.port_origin or{x=math.floor(p.position.x)+.5,y=math.floor(p.position.y)+.5}
       s.pending_port={id=t.id,key=t.key,kind=t.kind,section=t.section,direction=pin and pin.direction or 0,surface=p.surface.index}
-      p.cursor_stack.set_stack{name='afp-port'};UI.close(p)
+      p.cursor_stack.set_stack{name='tfp-port'};UI.close(p)
       for _,v in pairs(s.manual_ports or{})do if v.surface==p.surface.index then
         s.markers[#s.markers+1]=rendering.draw_circle{surface=p.surface,target=v.position,radius=.45,color={0,1,1},width=3,players={p.index}}
         s.markers[#s.markers+1]=rendering.draw_text{surface=p.surface,target={v.position.x,v.position.y-1},text=T('manual-direction-'..v.direction),color={0,1,1},players={p.index},alignment='center'}
@@ -374,9 +374,9 @@ function UI.click(e)
       end
     elseif a=='grid-anchor-tool'then
       if not p.clear_cursor()then U.fail('cursor')end
-      s.pending_grid_anchor=true;p.cursor_stack.set_stack{name='afp-grid-anchor'};UI.close(p);p.print(T('grid-anchor-pick'))
+      s.pending_grid_anchor=true;p.cursor_stack.set_stack{name='tfp-grid-anchor'};UI.close(p);p.print(T('grid-anchor-pick'))
     elseif a=='grid-anchor-clear'then
-      invalidate(s);s.grid_anchor=nil;storage.afp_grid_anchors=storage.afp_grid_anchors or{};storage.afp_grid_anchors[p.index]=nil
+      invalidate(s);s.grid_anchor=nil;storage.tfp_grid_anchors=storage.tfp_grid_anchors or{};storage.tfp_grid_anchors[p.index]=nil
     elseif a=='controller-grid'then
       Grid.controller(p,C.build(p.force),s);UI.close(p);s.pending_port='blueprint-created'
     elseif a=='resource' or a=='chain-link' then
@@ -423,7 +423,7 @@ function UI.click(e)
         s.target=s.targets[1].key;s.rate=0;s.phase='chain'
       else
       if not s.signal or s.signal.type=="virtual" or not s.signal.name or s.signal.quality and s.signal.quality~="normal" then U.fail("target") end
-      local valid,err=goals_valid(C.build(p.force),s);if not valid then error(err or {'afp-error.target'},0)end
+      local valid,err=goals_valid(C.build(p.force),s);if not valid then error(err or {'tfp-error.target'},0)end
       local target=U.key(s.signal.type,s.signal.name)
       if target~=s.target then s.decisions={} end
       s.target=target;s.phase="chain"
@@ -448,7 +448,7 @@ function UI.click(e)
       local project=Projects.demolish(s.project_id,p.index,s.project_revision)
       invalidate(s);s.project_revision=project.revision;s.phase=s.target and'ports'or'goal'
     elseif a=='project-apply' then
-      local current=storage.afp_projects and storage.afp_projects[s.project_id]
+      local current=storage.tfp_projects and storage.tfp_projects[s.project_id]
       if not current or not current.anchor.valid then U.fail('project-missing')end
       if(s.project_settings_revision or 0)~=(current.settings_revision or 0)then U.fail('project-revision')end
       Paving.validate(C.build(p.force),s)
@@ -488,11 +488,11 @@ function UI.click(e)
         if plan.tiles then stack.set_blueprint_tiles(plan.tiles) end
         Grid.apply(stack,c,s)
         if stack.get_blueprint_entity_count()~=#plan.entities then U.fail("blueprint") end
-        stack.label="AFP · "..select(2,U.split(s.target))..(#plan.targets>1 and' + '..(#plan.targets-1)or' · '..U.fmt(s.rate)..'/min')
-        local description={'Auto Factory Planner '..script.active_mods['auto-factory-planner']}
+        stack.label="TFP · "..select(2,U.split(s.target))..(#plan.targets>1 and' + '..(#plan.targets-1)or' · '..U.fmt(s.rate)..'/min')
+        local description={'Tight Factory Planner '..script.active_mods['tight-factory-planner']}
         for _,target in ipairs(plan.targets)do description[#description+1]=select(2,U.split(target.key))..': '..U.fmt(target.rate)..' /min'end
         description[#description+1]=#plan.entities..' entities';stack.blueprint_description=table.concat(description,'\n')
-        stack.set_blueprint_entity_tag(1,"afp",{target=s.target,rate=s.rate,targets=U.copy(s.targets),input_order=U.copy(s.input_order),layout_search=s.layout_search,compression_weights=U.copy(s.compression_weights),decisions=U.copy(s.decisions),direction=s.direction,side=s.side,growth_direction=s.growth_direction,infrastructure=U.copy(s.infrastructure),thresholds=U.copy(s.thresholds),show_recycling=s.show_recycling,conversions=U.copy(s.conversions),byproduct_exports=U.copy(s.byproduct_exports)})
+        stack.set_blueprint_entity_tag(1,"tfp",{target=s.target,rate=s.rate,targets=U.copy(s.targets),input_order=U.copy(s.input_order),layout_search=s.layout_search,compression_weights=U.copy(s.compression_weights),decisions=U.copy(s.decisions),direction=s.direction,side=s.side,growth_direction=s.growth_direction,infrastructure=U.copy(s.infrastructure),thresholds=U.copy(s.thresholds),show_recycling=s.show_recycling,conversions=U.copy(s.conversions),byproduct_exports=U.copy(s.byproduct_exports)})
         p.cursor_stack.swap_stack(stack)
       end)
       inventory.destroy();if not ok then error(err,0) end
@@ -502,29 +502,29 @@ function UI.click(e)
   if state(p).pending_port=="blueprint-created" then state(p).pending_port=nil end
 end
 function UI.changed(e)
-  local el=e.element;if not el or not el.valid or not el.tags.afp or not el.enabled then return end
+  local el=e.element;if not el or not el.valid or not el.tags.tfp or not el.enabled then return end
   local p=game.get_player(e.player_index);local s=state(p);initialise_ui(p,s)
   local t=el.tags;local a=t.action
   if a and a:match('^production%-')then
     local handled,dirty=Chain.changed(C.build(p.force),s,el)
     if dirty then
       invalidate(s)
-      local c=C.build(p.force);local valid,err=goals_valid(c,s);local frame=p.gui.screen.afp
+      local c=C.build(p.force);local valid,err=goals_valid(c,s);local frame=p.gui.screen.tfp
       s.ui_model_error=err
       if frame and frame.footer and s.ui_tab=='chain'then
         for _,b in ipairs(frame.footer.children)do if b.tags.action=='preview'or b.tags.action=='calculate'then b.enabled=valid and not select(2,Chain.resources(c,s))or false end end
       end
       Chain.statistics(View.body(frame,s),s,c)
     end
-    if a=='production-picker-search'then Chain.picker_filter(View.body(p.gui.screen.afp,s),s)end
+    if a=='production-picker-search'then Chain.picker_filter(View.body(p.gui.screen.tfp,s),s)end
     return
   end
   if a=='product-search' then s.ui_query=el.text;View.filter(p,s);return
   elseif a=='show-recycling'then
     s.show_recycling=el.state;s.ui_dirty=true;s.pending_recipe=nil;s.pending_machine=nil;s.pending_fuel=nil;UI.open(p);return
   elseif a=='products-selected-only' then s.ui_only_selected=el.state;View.filter(p,s);return
-  elseif a=='chain-search'then s.ui_chain_query=el.text;Chain.filter(View.body(p.gui.screen.afp,s),C.build(p.force),s);return
-  elseif a=='chain-scope'then s.ui_chain_scope=s.ui_chain_scope_options[el.selected_index]or nil;Chain.filter(View.body(p.gui.screen.afp,s),C.build(p.force),s);return end
+  elseif a=='chain-search'then s.ui_chain_query=el.text;Chain.filter(View.body(p.gui.screen.tfp,s),C.build(p.force),s);return
+  elseif a=='chain-scope'then s.ui_chain_scope=s.ui_chain_scope_options[el.selected_index]or nil;Chain.filter(View.body(p.gui.screen.tfp,s),C.build(p.force),s);return end
   if a=='source-mode'or a=='recipe'or a=='machine'or a=='fuel'then
     run(p,function(s)
       local c=C.build(p.force);local key=t.key or s.ui_resource;local d=s.decisions[key]
@@ -599,7 +599,7 @@ function UI.changed(e)
       s.roboports=false
       s.snap_grid=false
       UI.open(p)
-      View.body(p.gui.screen.afp,s).width_row.children[2].focus()
+      View.body(p.gui.screen.tfp,s).width_row.children[2].focus()
       return
     end
   elseif a=='paving-enabled' then
@@ -635,15 +635,15 @@ function UI.changed(e)
     s.thresholds[t.key]=s.thresholds[t.key] or {low=f and f.low or t.low,high=f and f.high or t.high}
     invalidate(s);s.thresholds[t.key][a]=tonumber(el.text);s.phase='ports'
   end
-  local frame=p.gui.screen.afp
+  local frame=p.gui.screen.tfp
   if frame and frame.meta then frame.meta.draft.caption=T(s.ui_dirty==false and 'draft-saved' or 'draft-dirty') end
 end
 function UI.tab_changed(e)
-  local el=e.element;if not el or not el.valid or not el.tags.afp or el.tags.action~='tab' then return end
+  local el=e.element;if not el or not el.valid or not el.tags.tfp or el.tags.action~='tab' then return end
   local p=game.get_player(e.player_index);local s=state(p);s.ui_tab=View.tabs[el.selected_tab_index] or 'chain';UI.open(p)
 end
 function UI.translated(e)
-  local s=storage.afp and storage.afp[e.player_index]
+  local s=storage.tfp and storage.tfp[e.player_index]
   local key=s and s.ui_chain_translation_pending and s.ui_chain_translation_pending[e.id]
   if key then s.ui_chain_names[key]=e.translated and e.result or select(2,U.split(key));s.ui_chain_translation_pending[e.id]=nil;s.ui_chain_translation_names[key]=nil;s.ui_chain_translation_dirty=true;return end
   local name=s and s.ui_translation_pending and s.ui_translation_pending[e.id]
@@ -651,51 +651,51 @@ function UI.translated(e)
   s.ui_names[name]=e.translated and e.result or name;s.ui_translation_pending[e.id]=nil;s.ui_translation_names[name]=nil;s.ui_translation_dirty=true
 end
 function UI.locale_changed(e)
-  local p=game.get_player(e.player_index);local s=storage.afp and storage.afp[e.player_index]
-  if s then s.ui_locale=nil;if p.gui.screen.afp then UI.open(p) end end
+  local p=game.get_player(e.player_index);local s=storage.tfp and storage.tfp[e.player_index]
+  if s then s.ui_locale=nil;if p.gui.screen.tfp then UI.open(p) end end
 end
 function UI.remove(index)
-  local s=storage.afp and storage.afp[index];if s then J.remove(s);clear_marks(s);storage.afp[index]=nil end
+  local s=storage.tfp and storage.tfp[index];if s then J.remove(s);clear_marks(s);storage.tfp[index]=nil end
   Preferences.remove(index);ui_sessions[index]=nil
-  if storage.afp_grid_anchors then storage.afp_grid_anchors[index]=nil end
+  if storage.tfp_grid_anchors then storage.tfp_grid_anchors[index]=nil end
 end
 function UI.research_changed(event)
   for _,player in pairs(event.research.force.players) do
-    local s=storage.afp and storage.afp[player.index];if s then invalidate(s) end
-    if player.gui.screen.afp then UI.open(player) end
+    local s=storage.tfp and storage.tfp[player.index];if s then invalidate(s) end
+    if player.gui.screen.tfp then UI.open(player) end
   end
 end
 function UI.tick(e)
   local active={}
-  for _,index in ipairs(U.sorted(storage.afp or {})) do
-    local s=storage.afp[index]
+  for _,index in ipairs(U.sorted(storage.tfp or {})) do
+    local s=storage.tfp[index]
     local p=game.get_player(index)
-    if p and p.gui.screen.afp and not ui_sessions[index] then UI.open(p) end
+    if p and p.gui.screen.tfp and not ui_sessions[index] then UI.open(p) end
     if p and s.ui_translation_dirty and e.tick%6==0 then s.ui_translation_dirty=nil;View.filter(p,s,true) end
-    if p and s.ui_chain_translation_dirty and e.tick%6==0 then s.ui_chain_translation_dirty=nil;Chain.filter(View.body(p.gui.screen.afp,s),C.build(p.force),s);Chain.picker_filter(View.body(p.gui.screen.afp,s),s)end
+    if p and s.ui_chain_translation_dirty and e.tick%6==0 then s.ui_chain_translation_dirty=nil;Chain.filter(View.body(p.gui.screen.tfp,s),C.build(p.force),s);Chain.picker_filter(View.body(p.gui.screen.tfp,s),s)end
     if p and s.ui_model_due and e.tick>=s.ui_model_due then
       s.ui_model_due=nil;local c=C.build(p.force);local _,pending=View.resources(c,s)
       if not pending and goals_valid(c,s)then
         local ok,result=pcall(function()local config=Projects.configuration(s);local model=M.calculate(c,config);L.prepare(c,config,model);return model end)
-        if ok then s.ui_model=result else s.ui_model_error=type(result)=='table'and result or {'afp-error.unexpected',tostring(result)}end
-        Chain.statistics(View.body(p.gui.screen.afp,s),s,c)
+        if ok then s.ui_model=result else s.ui_model_error=type(result)=='table'and result or {'tfp-error.unexpected',tostring(result)}end
+        Chain.statistics(View.body(p.gui.screen.tfp,s),s,c)
       end
     end
     if s.job and s.job.schema~=J.schema then
-      local visible=p and p.gui.screen.afp
+      local visible=p and p.gui.screen.tfp
       if p then UI.close(p) end
       J.remove(s);s.plan=nil;s.phase="ports"
       if visible and p then UI.open(p) end
     end
-    if p and p.gui.screen.afp and (not s.display or s.display.width~=p.display_resolution.width or s.display.height~=p.display_resolution.height or s.display.scale~=p.display_scale) then UI.open(p) end
+    if p and p.gui.screen.tfp and (not s.display or s.display.width~=p.display_resolution.width or s.display.height~=p.display_resolution.height or s.display.scale~=p.display_scale) then UI.open(p) end
     if s.job then
       if s.job.status=="running" or s.job.status=="retry" or s.job.playing or s.job.request or s.job.status=="failed" and s.job.work and s.job.drawn<#s.job.work.g.entities then active[#active+1]=index end
     end
-    if(s.job or s.project_id)and p and p.gui.screen.afp and e.tick%6==0 then UI.update(p)end
+    if(s.job or s.project_id)and p and p.gui.screen.tfp and e.tick%6==0 then UI.update(p)end
   end
   if #active>0 then
     local index=active[e.tick%#active+1];local p=game.get_player(index)
-    if p then J.tick(p,storage.afp[index],e.tick) end
+    if p then J.tick(p,storage.tfp[index],e.tick) end
   end
 end
 local render=UI.open
@@ -703,42 +703,42 @@ function UI.open(p)
   local ok,err=pcall(render,p)
   if not ok then
     UI.close(p)
-    local s=state(p);s.phase="goal";s.error=type(err)=="table" and err or {"afp-error.unexpected",tostring(err)}
-    log("AFP GUI: "..(type(err)=="table" and serpent.line(err) or tostring(err)))
+    local s=state(p);s.phase="goal";s.error=type(err)=="table" and err or {"tfp-error.unexpected",tostring(err)}
+    log("TFP GUI: "..(type(err)=="table" and serpent.line(err) or tostring(err)))
     render(p)
   end
 end
 function UI.port_rotate(event)
   local p=game.get_player(event.player_index);local s=state(p);local pending=s.pending_port
-  if type(pending)=='table'and p.cursor_stack.valid_for_read and p.cursor_stack.name=='afp-port'then
+  if type(pending)=='table'and p.cursor_stack.valid_for_read and p.cursor_stack.name=='tfp-port'then
     pending.direction=(pending.direction+4)%16;p.print(T('manual-port-pick',U.icon(pending.key),T('manual-direction-'..pending.direction)))
   end
 end
 function UI.port_selected(event)
-  if event.item=='afp-grid-anchor'then
+  if event.item=='tfp-grid-anchor'then
     local p=game.get_player(event.player_index);local s=state(p);local chosen
     for _,e in ipairs(event.entities or{})do if e.valid and e.type=='roboport'and e.force==p.force then
       if chosen then p.print(T('grid-anchor-pick'));return end;chosen=e
     end end
     if not chosen then p.print(T('grid-anchor-pick'));return end
-    local project=s.project_id and storage.afp_projects[s.project_id]
-    if project and chosen.surface.index~=project.anchor.surface.index then p.print({'afp-error.grid-anchor-surface'});return end
+    local project=s.project_id and storage.tfp_projects[s.project_id]
+    if project and chosen.surface.index~=project.anchor.surface.index then p.print({'tfp-error.grid-anchor-surface'});return end
     invalidate(s);Grid.bind(s,chosen);s.pending_grid_anchor=nil
-    storage.afp_grid_anchors=storage.afp_grid_anchors or{};storage.afp_grid_anchors[p.index]=U.copy(s.grid_anchor)
+    storage.tfp_grid_anchors=storage.tfp_grid_anchors or{};storage.tfp_grid_anchors[p.index]=U.copy(s.grid_anchor)
     s.ui_tab='layout';p.clear_cursor();p.print(T('grid-anchor-set',chosen.position.x,chosen.position.y));UI.open(p);return
   end
-  if event.item~='afp-port'then return end
+  if event.item~='tfp-port'then return end
   local p=game.get_player(event.player_index);local s=state(p);local pending=s.pending_port
   if type(pending)~='table'then return end
-  local project=s.project_id and storage.afp_projects[s.project_id]
-  if project and project.anchor.surface.index~=p.surface.index then p.print({'afp-error.manual-port-surface'});return end
+  local project=s.project_id and storage.tfp_projects[s.project_id]
+  if project and project.anchor.surface.index~=p.surface.index then p.print({'tfp-error.manual-port-surface'});return end
   local area=event.area;local position={x=math.floor((area.left_top.x+area.right_bottom.x)/2)+.5,y=math.floor((area.left_top.y+area.right_bottom.y)/2)+.5}
   s.manual_ports=s.manual_ports or{};s.manual_ports[pending.id]={position=position,direction=pending.direction,surface=p.surface.index}
   s.pending_port=nil;invalidate(s);s.ui_tab='layout';p.clear_cursor();UI.open(p)
 end
 function UI.port_cursor_changed(event)
   local p=game.get_player(event.player_index);local s=state(p)
-  if s.pending_grid_anchor and(not p.cursor_stack.valid_for_read or p.cursor_stack.name~='afp-grid-anchor')then s.pending_grid_anchor=nil;UI.open(p)end
-  if type(s.pending_port)=='table'and(not p.cursor_stack.valid_for_read or p.cursor_stack.name~='afp-port')then s.pending_port=nil;UI.open(p)end
+  if s.pending_grid_anchor and(not p.cursor_stack.valid_for_read or p.cursor_stack.name~='tfp-grid-anchor')then s.pending_grid_anchor=nil;UI.open(p)end
+  if type(s.pending_port)=='table'and(not p.cursor_stack.valid_for_read or p.cursor_stack.name~='tfp-port')then s.pending_port=nil;UI.open(p)end
 end
 return UI

@@ -38,7 +38,7 @@ function D.add(c,s,g,plan)
       if not chosen and g:free(x,y)then chosen={x=x,y=y};break end
     end
     if chosen then
-      local extra={tags={afp_input_display={key=U.base_key(port.key),id=port.id,index=port.index}}}
+      local extra={tags={tfp_input_display={key=U.base_key(port.key),id=port.id,index=port.index}}}
       if plan.display_sites then extra.icon=U.signal(port.key);extra.text='';extra.always_show=true;extra.show_in_chart=true
       else extra.control_behavior={parameters={{condition={first_signal=U.signal(port.key),comparator='=',constant=0},icon=U.signal(port.key),text=''}}}end
       local e=g:tile(panel.name,chosen.x,chosen.y,0,extra,port.key)

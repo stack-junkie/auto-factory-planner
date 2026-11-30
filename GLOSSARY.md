@@ -1,4 +1,4 @@
-# Auto Factory Planner
+# Tight Factory Planner
 
 Words used in this project's docs, issues and code comments when talking about how the planner arranges a factory.
 

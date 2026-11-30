@@ -4,8 +4,8 @@ local M=require('scripts.model')
 local R=require('scripts.recommendations')
 local Mall=require('scripts.mall')
 local K={}
-local function T(k,...)return {'afp.'..k,...}end
-local function tags(action,key)return {afp=true,action=action,key=key}end
+local function T(k,...)return {'tfp.'..k,...}end
+local function tags(action,key)return {tfp=true,action=action,key=key}end
 local function label(parent,caption,width,name)
   local e=parent.add{type='label',caption=caption,name=name}
   if width then e.style.width=width;e.style.single_line=false end
@@ -64,7 +64,7 @@ function K.prepare(c,s)
   for key in pairs(seen)do if not s.decisions[key]and not M.is_target(s,key)then s.decisions[key]={mode='external'}end end
 end
 local function button(parent,caption,action,extra)
-  local t={afp=true,action=action};for k,v in pairs(extra or{})do t[k]=v end
+  local t={tfp=true,action=action};for k,v in pairs(extra or{})do t[k]=v end
   return parent.add{type='button',name=extra and extra.name,caption=caption,tags=t}
 end
 local function icon(parent,key,action,amount,extra)
@@ -73,11 +73,11 @@ local function icon(parent,key,action,amount,extra)
   b.style.width=40;b.style.height=40;b.tooltip=U.name(key);return b
 end
 local function recipe_icon(parent,name,action,key)
-  local b=parent.add{type='sprite-button',sprite='recipe/'..name,style='slot_button',tags={afp=true,action=action,key=key,recipe=name}}
+  local b=parent.add{type='sprite-button',sprite='recipe/'..name,style='slot_button',tags={tfp=true,action=action,key=key,recipe=name}}
   b.style.width=40;b.style.height=40;b.tooltip=prototypes.recipe[name].localised_name;return b
 end
 local function field(parent,value,action,extra)
-  local t={afp=true,action=action};for k,v in pairs(extra or{})do t[k]=v end
+  local t={tfp=true,action=action};for k,v in pairs(extra or{})do t[k]=v end
   local b=parent.add{type='textfield',text=value and tostring(value)or'',numeric=true,allow_decimal=true,allow_negative=false,tags=t}
   b.style.width=100;return b
 end
@@ -288,7 +288,7 @@ local function picker(parent,c,s,width)
     local row=panel.add{type='flow'};label(row,T('production-source-rate'));field(row,pick.rate,'production-conversion-rate')
   end
   if (pick.kind=='recipe'or pick.kind=='machine')and not pick.source and not M.is_target(s,pick.key)then button(panel,T('external'),'production-external',{key=pick.key})end
-  local search=panel.add{type='textfield',text=pick.query or'',tags={afp=true,action='production-picker-search'}};search.style.width=220;search.tooltip=T('chain-search')
+  local search=panel.add{type='textfield',text=pick.query or'',tags={tfp=true,action='production-picker-search'}};search.style.width=220;search.tooltip=T('chain-search')
   local scroll=panel.add{type='scroll-pane',name='picker_scroll',direction='vertical',horizontal_scroll_policy='never'}
   scroll.style.maximal_height=220;scroll.style.width=width-110
   local grid=scroll.add{type='table',name='picker_grid',column_count=math.max(1,math.floor((width-140)/44))}
@@ -306,14 +306,14 @@ local function picker(parent,c,s,width)
     if #recipes==0 then label(panel,T('production-no-recipes'),width-110)end
   elseif pick.kind=='machine'then
     for _,name in ipairs(C.machines(c,c.recipes[pick.recipe]))do
-      local b=grid.add{type='sprite-button',sprite='entity/'..name,style='slot_button',tags={afp=true,action='production-select-machine',machine=name}}
+      local b=grid.add{type='sprite-button',sprite='entity/'..name,style='slot_button',tags={tfp=true,action='production-select-machine',machine=name}}
       b.tooltip=c.machines[name].localised_name;b.style.width=40;b.style.height=40
     end
     local d=pick.conversion and s.conversions[pick.conversion]or s.decisions[pick.key]
     if d and d.machine then local fuels=C.fuels(c,c.machines[d.machine]);if #fuels>0 then
       local row=panel.add{type='flow'};label(row,T('fuel'));local items={};local selected=1
       for i,name in ipairs(fuels)do items[i]=prototypes.item[name].localised_name;if name==d.fuel then selected=i end end
-      row.add{type='drop-down',items=items,selected_index=selected,tags={afp=true,action='production-fuel',key=pick.key,conversion=pick.conversion}}
+      row.add{type='drop-down',items=items,selected_index=selected,tags={tfp=true,action='production-fuel',key=pick.key,conversion=pick.conversion}}
     end end
   end
   K.picker_filter(parent,s)
@@ -357,11 +357,11 @@ function K.render(parent,p,c,s,width)
   local function row(key,d,conversion)
     if not d or d.mode~='craft'or not c.recipes[d.recipe]or not c.machines[d.machine]then return end
     local id=d.recipe..'/'..d.machine;if used[id]then return end;used[id]=true
-    local wrap=parent.chain_list.add{type='frame',name=conversion and'conversion_'..conversion or key,direction='vertical',style='afp_chain_row',tags={key=key,conversion=conversion}};wrap.style.width=width-80
+    local wrap=parent.chain_list.add{type='frame',name=conversion and'conversion_'..conversion or key,direction='vertical',style='tfp_chain_row',tags={key=key,conversion=conversion}};wrap.style.width=width-80
     local flow=wrap.add{type='flow',name='row'};flow.style.vertical_align='center';flow.style.horizontal_spacing=4
     local recipe=flow.add{type='flow'};recipe.style.width=rw
-    local b=recipe_icon(recipe,d.recipe,'production-recipe',key);if conversion then b.tags={afp=true,action='production-byproduct',key=d.source}end
-    local m=flow.add{type='sprite-button',name='machine',sprite='entity/'..d.machine,style='slot_button',tags={afp=true,action='production-machine',key=key,conversion=conversion}};m.style.width=mw;m.style.height=40;m.tooltip=c.machines[d.machine].localised_name
+    local b=recipe_icon(recipe,d.recipe,'production-recipe',key);if conversion then b.tags={tfp=true,action='production-byproduct',key=d.source}end
+    local m=flow.add{type='sprite-button',name='machine',sprite='entity/'..d.machine,style='slot_button',tags={tfp=true,action='production-machine',key=key,conversion=conversion}};m.style.width=mw;m.style.height=40;m.tooltip=c.machines[d.machine].localised_name
     for _,spec in ipairs({{'products',pw},{'byproducts',sw},{'ingredients',iw}})do
       local cell=flow.add{type='table',name=spec[1],column_count=math.max(1,math.floor(spec[2]/44))};cell.style.width=spec[2]
     end

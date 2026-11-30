@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.53]
+
+- The mod now has its own name (`tight-factory-planner`), prototype prefix (`tfp-`), shortcut icon and hotkey (Ctrl+Shift+G), so it can be installed beside Auto Factory Planner. Drafts saved under the old name do not carry over.
+
 ## [0.3.52]
 
 - Wide layouts with a long line of banks place tall banks on one side of the bus field and short banks on the other, which roughly halves the length of large drafts.

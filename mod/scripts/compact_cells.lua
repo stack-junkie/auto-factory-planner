@@ -79,7 +79,7 @@ function C.build(c,s,group,pool,targets,belt)
   local target=targets[U.base_key(key)]
   if target then
     local chest=Mall.chest(c,s,target.stacks)
-    local box=g:tile(chest.name,-2,y,0,{bar=target.stacks,tags={afp_mall={key=U.base_key(key),stacks=target.stacks}}},key)
+    local box=g:tile(chest.name,-2,y,0,{bar=target.stacks,tags={tfp_mall={key=U.base_key(key),stacks=target.stacks}}},key)
     stocks[1]={key=U.base_key(key),stock=target.stock,stacks=target.stacks,chest=box.entity_number,inserter=output.entity_number}
   else
     g:tile(belt.name,-2,y,12,nil,key);terminal(key,-3,y,3,rate,true,'compact/out')

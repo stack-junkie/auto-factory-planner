@@ -65,7 +65,7 @@ function Grid.controller_corner(catalogue,settings,primary)
   local inset=2.5;local best
   for _,x in ipairs({b.x0+inset,b.x1-inset})do for _,y in ipairs({b.y0+inset,b.y1-inset})do
     local same=math.abs(x-origin.x)<.01 and math.abs(y-origin.y)<.01
-    if same or not surface or surface.can_place_entity{name='afp-controller',position={x=x,y=y},force=catalogue.force}then
+    if same or not surface or surface.can_place_entity{name='tfp-controller',position={x=x,y=y},force=catalogue.force}then
       local distance=math.abs(x-origin.x)+math.abs(y-origin.y)
       if not best or distance<best.distance then best={x=x,y=y,distance=distance}end
     end
@@ -108,14 +108,14 @@ function Grid.controller(player, catalogue, settings)
     local stack = inventory[1]
     stack.set_stack{name = 'blueprint'}
     stack.set_blueprint_entities{
-      {entity_number = 1, name = 'afp-controller', position = {x = 0.5, y = 0.5}},
+      {entity_number = 1, name = 'tfp-controller', position = {x = 0.5, y = 0.5}},
     }
 
     local grid_settings = Util.copy(settings)
     grid_settings.snap_grid = true
     Grid.apply(stack, catalogue, grid_settings, true)
 
-    stack.label = 'AFP · Controller'
+    stack.label = 'TFP · Controller'
     player.cursor_stack.swap_stack(stack)
   end)
 

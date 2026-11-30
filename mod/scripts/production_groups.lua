@@ -33,7 +33,7 @@ function Groups.plan(s,plan,seeds,build)
       -- route is obstructed. Speculative merged cells must fit completely.
       group.local_keys={};ok,part=pcall(build,group,true)
     end
-    if not ok then local names={};for _,n in ipairs(group.nodes)do names[#names+1]=n.recipe end;log('AFP GROUP FAILED '..table.concat(names,',')..' '..serpent.line(part));error(part,0)end
+    if not ok then local names={};for _,n in ipairs(group.nodes)do names[#names+1]=n.recipe end;log('TFP GROUP FAILED '..table.concat(names,',')..' '..serpent.line(part));error(part,0)end
     groups[i]=group;parts[i]=part
   end
   local function acyclic(candidate,a,b)

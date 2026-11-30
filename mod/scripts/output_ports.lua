@@ -18,7 +18,7 @@ function O.reverse_collectors(s,g,plan)
       else
         -- A crossing can start at the first collector tile itself.
         -- Keep the lower end pointing into the collector, with no export tag.
-        if marker.entity.tags then marker.entity.tags.afp_port=nil end
+        if marker.entity.tags then marker.entity.tags.tfp_port=nil end
         y=line.y0
       end
       p.local_position={x=line.x,y=y};p.display_direction=2;line.direction=0
@@ -66,17 +66,17 @@ function O.extend(g,plan,belt,turns,mirror)
     local d=((p.display_direction or 2)+2)%4;local x,y=p.local_position.x,p.local_position.y
     local last=d==0 and g.miny or d==1 and g.maxx-1 or d==2 and g.maxy-1 or g.minx
     local function at_end()return(d%2==0 and y or x)==last end
-    local old=g.occupied[G.cell(x,y)];if old and old.entity.tags then old.entity.tags.afp_port=nil end
+    local old=g.occupied[G.cell(x,y)];if old and old.entity.tags then old.entity.tags.tfp_port=nil end
     while not at_end()do
       x=x+G.dx[d+1];y=y+G.dy[d+1]
-      if g.occupied[G.cell(x,y)]then log('AFP OUTPUT BLOCKED '..p.id..' at '..x..'/'..y..' by '..g.occupied[G.cell(x,y)].entity.name);U.fail('layout-ports')end
+      if g.occupied[G.cell(x,y)]then log('TFP OUTPUT BLOCKED '..p.id..' at '..x..'/'..y..' by '..g.occupied[G.cell(x,y)].entity.name);U.fail('layout-ports')end
       g:tile(belt.name,x,y,d*4,nil,p.key)
     end
     p.local_position={x=x,y=y}
     for _,interface in ipairs(plan.bus_hierarchy and plan.bus_hierarchy.interfaces or{})do if interface.port==p.id then interface.position=U.copy(p.local_position)end end
     local wx,wy=U.rotate(x+.5,(mirror and -1 or 1)*(y+.5),turns);p.position={x=wx,y=wy}
     local e=g.occupied[G.cell(x,y)].entity;e.tags=e.tags or{}
-    e.tags.afp_port={id=p.id,key=U.base_key(p.key),kind=p.kind,rate=p.rate,section=p.section or 1,index=p.index}
+    e.tags.tfp_port={id=p.id,key=U.base_key(p.key),kind=p.kind,rate=p.rate,section=p.section or 1,index=p.index}
   end end
 end
 return O

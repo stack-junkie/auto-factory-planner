@@ -7,7 +7,7 @@ local kinds={['assembling-machine']=true,furnace=true,['mining-drill']=true,['so
   ['cargo-wagon']=true,['fluid-wagon']=true,['artillery-wagon']=true,['train-stop']=true,
   ['rail-signal']=true,['rail-chain-signal']=true,['rail-ramp']=true,['rail-support']=true}
 function R.recommended(item)
-  if item.hidden or item.name=='afp-controller' then return false end
+  if item.hidden or item.name=='tfp-controller' then return false end
   if item.type=='ammo' or item.type=='rail-planner' or item.type=='repair-tool' then return true end
   local entity=item.place_result
   return entity and (kinds[entity.type] or entity.type:find('turret',1,true)~=nil) or false

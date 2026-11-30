@@ -1,6 +1,8 @@
-# Auto Factory Planner
+# Tight Factory Planner
 
 **Public alpha · 0.3.41 · Factorio 2.1.23+ · EN / RU · MIT**
+
+A fork of Auto Factory Planner by DefGh with tighter layouts. It has its own mod ID, prototypes and hotkey, so it can run in the same game as the original.
 
 Choose what to make, resolve its ingredients, and generate a factory blueprint or manage a factory through a placed controller. Production layouts use researched recipes and equipment from the active game. **Space Age is optional.**
 
@@ -35,7 +37,7 @@ Choose what to make, resolve its ingredients, and generate a factory blueprint o
 ### Quick start
 
 1. Install the mod and enable it in Factorio. It requires the **2.1 branch, version 2.1.23 or newer**; it does not support Factorio 2.0.
-2. Craft and place a **Factory controller**, then open it. For a standalone rate blueprint, use the shortcut or **Ctrl+Shift+F**.
+2. Craft and place a **Factory controller**, then open it. For a standalone rate blueprint, use the shortcut or **Ctrl+Shift+G**.
 3. In **Production**, click **+** to add a product, choose its recipe and machine from the icon grids, then click the product to set its rate or stock. Ingredients appear as external inputs immediately; click an ingredient to choose its local recipe and machine. Click a machine to replace it.
 4. In **Layout**, choose the growth direction, width, equipment and optional roboports/paving. The factory grid is enabled by default; **Place controller on grid** also works before robotics research.
 5. Calculate the layout, review **Update**, and apply it. A managed factory places construction ghosts; a standalone rate plan gives you a blueprint.
@@ -92,7 +94,7 @@ Use the mod's **Discussion** tab on Mod Portal. Include the mod/game versions, e
 
 Во вкладке **«Компоновка» → «Ручные подключения»** у каждого входа и конвейерного/жидкостного выхода можно нажать **«Разместить»** или **«Перенести»** и выбрать свободную клетку на карте. **R** меняет направление при выборе; **«Повернуть»** меняет направление сохранённой точки, **«Авто»** возвращает автоматическое размещение. Очистка курсора отменяет выбор. Затем пересчитайте план, проверьте изменения и примените их. Контроллер сохраняет выбранные мировые координаты при обновлении, а освободившиеся продолжения маршрутов удаляются обычным обновлением. Выходы товаров молла остаются сундуками запаса у сборщиков.
 
-1. Создайте и поставьте **Контроллер завода**, затем откройте его. Для отдельного блюпринта обычной цепочки используйте кнопку панели или **Ctrl+Shift+F**.
+1. Создайте и поставьте **Контроллер завода**, затем откройте его. Для отдельного блюпринта обычной цепочки используйте кнопку панели или **Ctrl+Shift+G**.
 2. Во вкладке **«Производство»** нажмите **«+»**, выберите товар, рецепт и машину из сеток иконок. Нажатие на товар открывает скорость в штуках/мин либо запас mall в стаках. У каждого конечного товара mall один сборщик и выходной сундук рядом с производством.
 3. Ингредиенты сразу появляются во **«Внешней подаче»**. Нажмите на ингредиент, чтобы выбрать его рецепт и машину для производства здесь. Нажатие на иконку машины открывает выбор замены.
 4. В **«Компоновке»** выберите **«Направление роста завода»**, ширину и оборудование. Робопорты и мощение включаются отдельно. Кнопка **«Поставить контроллер по сетке»** выдаёт блюпринт с нативной привязкой.

@@ -12,8 +12,8 @@ local Grid=require('scripts.grid')
 local Arrangement=require('scripts.arrangement')
 local Compression=require('scripts.compression')
 local V={tabs={'chain','layout','update'}}
-local function T(key,...)return {'afp.'..key,...}end
-local function tags(action,extra)local t={afp=true,action=action};for k,v in pairs(extra or {})do t[k]=v end;return t end
+local function T(key,...)return {'tfp.'..key,...}end
+local function tags(action,extra)local t={tfp=true,action=action};for k,v in pairs(extra or {})do t[k]=v end;return t end
 function V.button(parent,caption,action,extra)
   return parent.add{type='button',caption=caption,tags=tags(action,extra)}
 end
@@ -42,12 +42,12 @@ local function status_caption(c,status)
   end
   return caption
 end
-function V.body(frame,s)return frame and frame.valid and frame.afp_tabs and frame.afp_tabs['afp_'..(s.ui_tab or 'chain')]end
+function V.body(frame,s)return frame and frame.valid and frame.tfp_tabs and frame.tfp_tabs['tfp_'..(s.ui_tab or 'chain')]end
 function V.targets(s)
   local map={};for i,target in ipairs(s.targets or {})do if target.key then map[target.key]={index=i,target=target}end end;return map
 end
 function V.filter(p,s,sort)
-  local body=V.body(p.gui.screen.afp,s);local list=body and body.product_list
+  local body=V.body(p.gui.screen.tfp,s);local list=body and body.product_list
   if not list then return end
   local targets=V.targets(s)
   if sort then
@@ -71,7 +71,7 @@ function V.filter(p,s,sort)
   body.product_empty.caption=T(s.ui_only_selected and 'products-empty-selected' or 'products-empty')
 end
 function V.sync_products(p,s)
-  local body=V.body(p.gui.screen.afp,s);if not body or not body.product_list then return end
+  local body=V.body(p.gui.screen.tfp,s);if not body or not body.product_list then return end
   local targets=V.targets(s)
   body.products_head.children[1].caption=T('products-title',#(s.targets or {}))
   for _,row in ipairs(body.product_list.children) do
@@ -219,7 +219,7 @@ function V.layout(parent,p,c,s,width)
   end
   label(parent,T('hierarchy-external'),width-60)
   local plan=s.plan
-  local pins=plan and plan.project_inputs or s.project_id and storage.afp_projects[s.project_id]and storage.afp_projects[s.project_id].inputs
+  local pins=plan and plan.project_inputs or s.project_id and storage.tfp_projects[s.project_id]and storage.tfp_projects[s.project_id].inputs
   local known={}
   if pins and #pins>0 then
     title(parent,T('inputs-title'))

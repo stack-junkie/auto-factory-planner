@@ -17,7 +17,7 @@ local function signature(spec)
 end
 local function purpose(spec)
   local tags=spec and spec.tags or {}
-  return tags.afp_stream or (tags.afp_mall and tags.afp_mall.key) or (tags.afp_port and U.base_key(tags.afp_port.key)),tags.afp_process
+  return tags.tfp_stream or (tags.tfp_mall and tags.tfp_mall.key) or (tags.tfp_port and U.base_key(tags.tfp_port.key)),tags.tfp_process
 end
 function D.partition(project,desired,protected_entity)
   local inventory=game.create_inventory(1);local stack=inventory[1];stack.set_stack{name='blueprint'}

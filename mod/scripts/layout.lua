@@ -35,10 +35,10 @@ local Central=require('scripts.central_spine')
 local Model=require('scripts.model')
 local L={}
 local spatial_errors = {
-  ['afp-error.route']=true, ['afp-error.layout-overlap']=true, ['afp-error.layout-ports']=true,
-  ['afp-error.item-ports']=true, ['afp-error.width']=true, ['afp-error.roboport-space']=true,
-  ['afp-error.fluid-extent']=true, ['afp-error.roboport-network']=true, ['afp-error.port']=true,
-  ['afp-error.too-large']=true, ['afp-error.infrastructure']=true, ['afp-error.belt-flow']=true, ['afp-error.power']=true,
+  ['tfp-error.route']=true, ['tfp-error.layout-overlap']=true, ['tfp-error.layout-ports']=true,
+  ['tfp-error.item-ports']=true, ['tfp-error.width']=true, ['tfp-error.roboport-space']=true,
+  ['tfp-error.fluid-extent']=true, ['tfp-error.roboport-network']=true, ['tfp-error.port']=true,
+  ['tfp-error.too-large']=true, ['tfp-error.infrastructure']=true, ['tfp-error.belt-flow']=true, ['tfp-error.power']=true,
 }
 function L.retryable(err)
   return type(err)=='table' and spatial_errors[err[1]]==true
@@ -936,7 +936,7 @@ local function finish(c,s,w)
   for _,port in ipairs(plan.ports) do
     local p=projected[port.id];local marker=g.occupied[G.cell(p.x,p.y)]
     if not marker then U.fail("port",U.name(port.key))end
-    marker.entity.tags=marker.entity.tags or {};marker.entity.tags.afp_port={id=port.id,key=U.base_key(port.key),kind=port.kind,rate=port.rate,section=port.section or 1,index=port.index}
+    marker.entity.tags=marker.entity.tags or {};marker.entity.tags.tfp_port={id=port.id,key=U.base_key(port.key),kind=port.kind,rate=port.rate,section=port.section or 1,index=port.index}
   end
   plan.local_bounds={x0=g.minx,y0=g.miny,x1=g.maxx,y1=g.maxy}
   if limit and Paving.span(s,g)>limit then U.fail('width',Paving.span(s,g)+Paving.margin(s)*2,Paving.maximum(s)) end
@@ -1018,7 +1018,7 @@ function L.advance(c,s,w,budget)
   if w.stage=="power" then finish(c,s,w);return false end
   if w.stage=='compression'then
     local m=Compression.evaluate(w.plan,s)
-    local detail=m and{'afp.compression-result',m.units,m.columns,m.rows,U.fmt(m.perimeter),U.fmt(m.area),m.objects,U.fmt(m.cost),U.fmt(m.unit_cost)}or nil
+    local detail=m and{'tfp.compression-result',m.units,m.columns,m.rows,U.fmt(m.perimeter),U.fmt(m.area),m.objects,U.fmt(m.cost),U.fmt(m.unit_cost)}or nil
     Progress.event(w,'compression',#w.g.entities+1,detail)
     w.stage='done';return false
   end
@@ -1065,7 +1065,7 @@ function L.advance(c,s,w,budget)
   end
   local ok,advanced=pcall(R.advance,w.g,w.search,budget or 128)
   if not ok then
-    if type(advanced)=='table'and advanced[1]=='afp-error.route'and LocalLayout.retry(w)then return false end
+    if type(advanced)=='table'and advanced[1]=='tfp-error.route'and LocalLayout.retry(w)then return false end
     error(advanced,0)
   end
   if not advanced then return false end
@@ -1167,7 +1167,7 @@ function L.generate(c,s,plan)
       if not plan.rate_search and not plan.compression_search then for k in pairs(plan) do plan[k]=nil end;for k,v in pairs(result) do plan[k]=v end;return plan end
       if L.better(result,best)then best=result;best_settings=settings end
     end
-    if not ok and s._debug_layout then log('AFP CANDIDATE FAILED '..serpent.line{name=name,error=result})end
+    if not ok and s._debug_layout then log('TFP CANDIDATE FAILED '..serpent.line{name=name,error=result})end
     last=result
     if not L.next_candidate(candidates,index,best,not ok and result) then break end
     if not ok and(type(result)~='table'or not plan.rate_search and not plan.compression_search and not L.retryable(result))then break end

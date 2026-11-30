@@ -17,10 +17,11 @@ def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args])
 
 
-def version_of(data):
+def version_of(data, previous=False):
     info = json.loads(data)
-    if info["name"] != "auto-factory-planner":
-        raise ValueError("The mod ID must match existing saves.")
+    # The previous commit may predate the rename, so only the new info.json must carry the current name.
+    if not previous and info["name"] != "tight-factory-planner":
+        raise ValueError("The mod ID must be tight-factory-planner.")
     version = info["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Expected a three-part Factorio version in mod/info.json.")
@@ -41,7 +42,7 @@ def check(staged=False):
         staged_root = git("write-tree").decode().strip() + ":mod"
         if git("rev-parse", previous_root) != git("rev-parse", staged_root):
             old_path = "HEAD:" + (INFO if "mod" in head else "info.json")
-            previous = version_of(git("show", old_path))
+            previous = version_of(git("show", old_path), previous=True)
             if tuple(map(int, version.split("."))) <= tuple(map(int, previous.split("."))):
                 raise ValueError(f"Packaged files changed. Bump mod/info.json above {previous}.")
     return version
@@ -49,7 +50,7 @@ def check(staged=False):
 
 def build():
     version = check()
-    prefix = f"auto-factory-planner_{version}"
+    prefix = f"tight-factory-planner_{version}"
     output = ROOT / "dist" / (prefix + ".zip")
     output.parent.mkdir(exist_ok=True)
     files = git("ls-files", "-z", "--", "mod/").decode().split("\0")

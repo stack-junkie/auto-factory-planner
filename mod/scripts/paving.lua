@@ -182,7 +182,7 @@ function P.build(project,tiles)
 end
 -- A manual replacement/removal releases the tile; it is no longer ours to demolish.
 function P.changed(event)
-  for _,project in pairs(storage.afp_projects or {}) do if valid(project.anchor) and project.anchor.surface.index==event.surface_index then
+  for _,project in pairs(storage.tfp_projects or {}) do if valid(project.anchor) and project.anchor.surface.index==event.surface_index then
     for _,tile in ipairs(event.tiles) do
       local k=key(tile.position);local record=(project.paving_tiles or {})[k]
       if record then
