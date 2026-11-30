@@ -27,6 +27,7 @@ end
 function P.maximum(s)
   local width=s.max_width
   if s.roboports or s.snap_grid then local span=s._roboport_span or Grid.width(s);if span then width=math.min(width or span,span)end end
+  if s._spacing then return nil end
   return width
 end
 function P.limit(s)

@@ -23,6 +23,7 @@ local epsilon=1e-6
 -- This path handles ordinary item DAGs. Feedback, fluids and fuel retain the
 -- general planner, including its bootstrap and circuit-control machinery.
 function ML.accepts(plan,s)
+  if s._spacing then return false end
   if s._legacy_layout or s.mode~='mall'and s._legacy_rate or s.mode=='mall'and plan.sections~=1 then return false end
   local override=s.infrastructure and s.infrastructure.inserter
   if override then local p=prototypes.entity[override]

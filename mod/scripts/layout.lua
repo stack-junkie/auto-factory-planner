@@ -32,7 +32,47 @@ local CityBlocks=require('scripts.city_blocks')
 local Compression=require('scripts.compression')
 local CompressionSearch=require('scripts.compression_search')
 local Central=require('scripts.central_spine')
+local Model=require('scripts.model')
 local L={}
+local spatial_errors = {
+  ['afp-error.route']=true, ['afp-error.layout-overlap']=true, ['afp-error.layout-ports']=true,
+  ['afp-error.item-ports']=true, ['afp-error.width']=true, ['afp-error.roboport-space']=true,
+  ['afp-error.fluid-extent']=true, ['afp-error.roboport-network']=true, ['afp-error.port']=true,
+  ['afp-error.too-large']=true, ['afp-error.infrastructure']=true, ['afp-error.belt-flow']=true, ['afp-error.power']=true,
+}
+function L.retryable(err)
+  return type(err)=='table' and spatial_errors[err[1]]==true
+end
+local function expanded(candidate)
+  return type(candidate)=='table' and candidate.spacing~=nil
+end
+function L.next_candidate(candidates,index,has_solution,err)
+  if has_solution and expanded(candidates[index]) then return false end
+  local grow=not has_solution and L.retryable(err)
+  for i=index+1,#candidates do
+    if expanded(candidates[i])==grow then
+      if i>index+1 then table.insert(candidates,index+1,table.remove(candidates,i)) end
+      return true
+    end
+  end
+  return grow and candidates[index+1]~=nil
+end
+local function with_expansion(candidates,s)
+  if s._project or s.mode=='mall' then return candidates end
+  for key,enabled in pairs(s) do
+    if type(key)=='string' and key:match('^_legacy_') and enabled then return candidates end
+  end
+  if type(candidates[1])=='table' then candidates[1].expand_on_congestion=true end
+  local last=candidates[#candidates]
+  local underground=type(last)=='table' and last.underground or last
+  if type(underground)~='string' then underground=nil end
+  for _,spacing in ipairs({0,4,8,16}) do
+    candidates[#candidates+1]={underground=underground,rows='spaced',spacing=spacing,
+      pole=type(last)=='table' and last.pole or nil}
+  end
+  return candidates
+end
+
 function L.prepare(c,s,plan)
   plan.compression_search=s.snap_grid==true
   -- Saved projects can still carry the old global equipment selectors.
@@ -95,7 +135,9 @@ local function begin(c,s,plan,holder)
   if MallLayout.accepts(plan,s)then MallLayout.prepare(c,s,plan);if not plan.rate_search then LocalSupplies.prepare(plan,s)end end
   local turns,mirror=A.orientation(s)
   plan.orientation={turns=turns,mirror=mirror};plan.width_axis=Paving.axis(s);plan.mall_compact_axes=s._mall_compact_axes and true or false
-  Frame.prepare(s,plan,turns,mirror)
+  -- The generic bus brings feeds in from the left. Fixed-frame intake
+  -- headers use a different orientation and would move only one end of a feed.
+  if not s._spacing then Frame.prepare(s,plan,turns,mirror) end
   if holder then holder.work={g=g,events=events,plan=plan,turns=turns,mirror=mirror} end
   if plan.flow_compact then return FlowLayout.begin(g,events,c,s,plan,turns,mirror)end
   for k,f in pairs(plan.flows) do if U.split(k)=="item" then hasitems=true;maxrate=math.max(maxrate,f.demand+f.fuel,f.supply) end end
@@ -125,7 +167,26 @@ local function begin(c,s,plan,holder)
   A.order(plan)
   local projected={}
   local flowkeys=U.sorted(plan.flows)
-  local connections={};local buses=A.rows(plan)
+  local connections={}
+  local tight=s._spacing==0
+  g.isolate_items=tight
+  local lanes={}
+  local buses
+  if s._spacing and (plan.sections or 1)>1 then
+    -- Sections exchange nothing. Give each its own bus and intake bay so
+    -- duplicating a section does not lengthen every other section's branches.
+    g.entity_limit=30000*math.min(plan.sections,4)
+    for i=1,plan.sections do lanes[i]={flows={},ports={},target=plan.target} end
+    for key,flow in pairs(plan.flows) do lanes[flow.section].flows[key]=flow end
+    for _,port in ipairs(plan.ports) do table.insert(lanes[port.section].ports,port) end
+    buses={}
+    for _,lane in ipairs(lanes) do
+      lane.buses=A.rows(lane,tight)
+      for key,bus in pairs(lane.buses) do buses[key]=bus end
+    end
+  else
+    buses=A.rows(plan,tight)
+  end
   local rowroutes={};plan.production_rows={}
   local machine_top=0;for _,b in pairs(buses) do machine_top=math.max(machine_top,b.y+b.below) end
   local function connect(k,port,produce,rate,x)
@@ -133,7 +194,25 @@ local function begin(c,s,plan,holder)
     b.taps[#b.taps+1]=tap;connections[#connections+1]=tap
   end
   local specs={}
+  local shared_demand={}
+  if tight then
+    for _,flow in pairs(plan.flows) do
+      if flow.internal_export then
+        -- Consumers and exports can draw together. Give shared intermediate
+        -- producers the same operating margin as the paced downstream rows.
+        for _,node in ipairs(plan.nodes) do
+          for key in pairs(node.input) do shared_demand[key]=(shared_demand[key] or 0)+1 end
+        end
+        break
+      end
+    end
+  end
   for _,node in ipairs(plan.nodes) do
+    for key in pairs(node.output) do
+      if (shared_demand[key] or 0)>1 and not plan.flows[key].internal_export then
+        node.count=math.max(node.count,math.ceil(node.crafts*node.energy*1.15/(node.speed*60)-1e-8))
+      end
+    end
     local p=c.machines[node.machine];local w,h=p.tile_width,p.tile_height
     local requirements={}
     for k,a in pairs(node.input) do if U.split(k)=="item" then requirements[#requirements+1]={key=k,amount=a,input=true} end end
@@ -164,7 +243,13 @@ local function begin(c,s,plan,holder)
       for _,v in ipairs(usable) do if inserter_capacity(v,c,req.key)>=req.amount*node.crafts/node.count-1e-6 then chosen[req]=v;break end end
     end end
     local parallel
-    if ordinary_items and not overrides.inserter then
+    local packed_items=tight
+    if packed_items then
+      for _,req in ipairs(requirements) do
+        if U.split(req.key)~='item' then packed_items=false;break end
+      end
+    end
+    if (ordinary_items or packed_items) and not overrides.inserter then
       local short,long={},{}
       for _,v in ipairs(usable) do
         local pick=math.floor(-v.inserter_pickup_position[2]+0.5);local put=math.floor(v.inserter_drop_position[2]+0.5)
@@ -241,20 +326,27 @@ local function begin(c,s,plan,holder)
     for _,v in pairs(chosen) do reach=math.max(reach,math.floor(-v.inserter_pickup_position[2]+0.5)+math.floor(v.inserter_drop_position[2]+0.5)) end
     specs[#specs+1]={node=node,prototype=p,requirements=requirements,chosen=chosen,shared=shared,parallel=parallel,reach=reach,recipe=c.recipes[node.recipe].localised_name}
   end
-  if Compact.accepts(plan,specs,belt,underground) then
+  if not s._spacing and Compact.accepts(plan,specs,belt,underground) then
     return Compact.begin(g,events,c,s,plan,specs,{belt=belt,underground=underground,splitter=splitter},turns,mirror)
   end
   local cellx=4
+  local entrances={}
   for _,spec in ipairs(specs) do
+    local section=spec.node.section or 1
+    if s._spacing and not entrances[section] then
+      if next(entrances) then cellx=cellx+3*#lanes[section].ports+16 end
+      entrances[section]=cellx-4
+    end
     local row_limit
-    if Paving.axis(s)=='y'and Paving.limit(s)then
+    if not s._spacing and Paving.axis(s)=='y'and Paving.limit(s)then
       local highest=0;for _,b in pairs(buses)do highest=math.min(highest,b.y-b.above)end
       local pitch=spec.prototype.tile_height+2*spec.reach+2*#spec.requirements+6
       row_limit=math.max(1,math.floor((Paving.limit(s)-(machine_top-highest)-24)/pitch))
     end
-    cellx=Rows.build({g=g,x=cellx,y=machine_top+5,reach=spec.reach,belt=belt,splitter=splitter,pipe=pipe,pipeug=pipeug,shared=spec.shared,
-      fluid_compact=pipe and not(s._legacy_layout or s._legacy_rate),
-      row_limit=row_limit,
+    cellx=Rows.build({g=g,x=cellx,y=machine_top+5+(s._spacing or 0),reach=spec.reach,belt=belt,splitter=splitter,pipe=pipe,pipeug=pipeug,shared=spec.shared,
+      gap=5,compact=tight,head=machine_top+6,parallel=spec.parallel,underground=underground,
+      fluid_compact=(pipe or tight) and not(s._legacy_layout or s._legacy_rate),
+      spacing=s._spacing,row_limit=row_limit,
       ends=ends,connect=connect,events=events,local_routes=rowroutes,plan=plan,recipe=spec.recipe},spec.node,spec.prototype,spec.requirements,spec.chosen)
   end
   local port_x={}
@@ -271,7 +363,27 @@ local function begin(c,s,plan,holder)
     if b.closed then b.minx=b.minx-2;b.maxx=b.maxx+2 end
   end
   table.sort(port_x)
-  A.ports(plan,s,buses,port_x[math.ceil(#port_x/2)] or 4)
+  if #lanes>0 then
+    local index=0
+    for _,lane in ipairs(lanes) do
+      A.ports(lane,s,lane.buses)
+      for _,port in ipairs(lane.ports) do index=index+1;port.index=index end
+    end
+  else
+    A.ports(plan,s,buses,port_x[math.ceil(#port_x/2)] or 4)
+  end
+  -- Parallel sections carry independent copies of each fluid. Place their
+  -- external sockets beside their own bus instead of piping across other sections.
+  for _,port in ipairs(plan.ports) do
+    local offset=entrances[port.section or 1] or 0
+    if offset~=0 then
+      port.local_position.x=port.local_position.x+offset
+      if port.staging_position then port.staging_position.x=port.staging_position.x+offset end
+      local wx,wy=U.rotate(offset,0,turns)
+      port.position.x=port.position.x+wx
+      port.position.y=port.position.y+wy
+    end
+  end
   Inputs.assign(s,plan);Inputs.inactive(g,s,plan);Inputs.protect(g,s,plan)
   Mall.add(g,c,s,plan)
   for _,port in ipairs(plan.ports) do local p=port.staging_position or port.local_position
@@ -285,7 +397,7 @@ local function begin(c,s,plan,holder)
   end
   local length=cellx+2
   for _,p in pairs(projected) do length=math.max(length,p.x+3) end
-  if pipe and length>300 then
+  if pipe and length>300 and not s._spacing then
     for _,k in ipairs(flowkeys) do if U.split(k)=="fluid" then U.fail("fluid-extent",U.name(k)) end end
   end
 
@@ -319,9 +431,18 @@ local function begin(c,s,plan,holder)
   end
   local special={}
   -- Fluid reservoir branches are built before routing, so their footprints are obstacles.
-  local function reservoir(k,port,export)
-    local b=buses[k];local f=plan.flows[k];local x=export and -5 or 8;local y=b.y
-    local tank=C.pick(c,"storage-tank",overrides.tank)
+  local function reservoir(k,port,export,entrance)
+    local b=buses[k];local f=plan.flows[k];local x=entrance+(export and -5 or 8);local y=b.y
+    local function fits_reservoir(proto)
+      if proto.tile_height>5 or #proto.fluidbox_prototypes~=1 then return false end
+      local north,south=false,false
+      for _,connection in ipairs(ends(proto,proto.tile_width/2,proto.tile_height/2,0)) do
+        if connection.face==0 then north=true end
+        if connection.face==2 then south=true end
+      end
+      return north and south
+    end
+    local tank=C.pick(c,"storage-tank",overrides.tank,fits_reservoir)
     local pump=C.pick(c,"pump",overrides.pump,function(p) return p.get_pumping_speed("normal")*3600>=port.rate end,function(p)return p.get_pumping_speed("normal") end)
     if tank.tile_height>5 then U.fail("fluid-ports",tank.localised_name) end
     local te=g:add(tank.name,x+tank.tile_width/2,y+3+tank.tile_height/2,0,nil,k)
@@ -353,7 +474,7 @@ local function begin(c,s,plan,holder)
       pe.control_behavior={circuit_enabled=true,circuit_condition={first_signal={type="virtual",name="signal-S"},comparator=">",constant=0}}
       latch(g,c,{x=x+tank.tile_width+3,y=y+4},k,f.low,f.high,te,defines.wire_connector_id.circuit_green,pe)
     end
-    special[#special+1]={key=k,from={x=math.max(0,a.x),y=y+1},to=a,id=id,bus_x=math.max(0,a.x)}
+    special[#special+1]={key=k,from={x=math.max(entrance,a.x),y=y+1},to=a,id=id,bus_x=math.max(entrance,a.x)}
     special[#special+1]={key=k,from=z,to=z,id=id}
     special[#special+1]={key=k,from=export and qoutside or port,to=export and port or qoutside,id=port.id,network=port.network,bridge=pe.entity_number}
   end
@@ -375,9 +496,9 @@ local function begin(c,s,plan,holder)
       local t={x=x,port=point,produce=p.kind=="in",key=p.key,external=p.kind=="in",export=p.kind=="out",rate=p.rate}
       b.taps[#b.taps+1]=t;connections[#connections+1]=t
     elseif reservoir_port then
-      reservoir(p.key,point,p.kind=="out")
+      reservoir(p.key,point,p.kind=="out",entrances[p.section or 1] or 0)
     else
-      local x=0 -- Both ends of a pressure network can connect at its entrance.
+      local x=entrances[p.section or 1] or 0 -- Both ends of a pressure network can connect at its entrance.
       for n=1,2 do g:reserve(x,b.y+1+n,id,p.key) end
       special[#special+1]={key=p.key,from=p.kind=="in" and point or {x=x,y=b.y+1},to=p.kind=="in" and {x=x,y=b.y+1} or point,id=id,bus_x=x}
     end
@@ -388,11 +509,17 @@ local function begin(c,s,plan,holder)
     local first=#g.entities+1
     local b=buses[k];local kind=U.split(k);local y=b.y
     if kind=="item" then
+      local requested=0
+      for _,tap in ipairs(b.taps) do if not tap.produce then requested=requested+tap.rate end end
       local skip={};for _,tap in ipairs(b.taps) do
         skip[tap.x]=true
+        -- Feed a majority consumer first, then share the remainder so smaller
+        -- branches can start before all the intervening belts fill.
+        local divert=not s._spacing or b.closed or tap.x==b.maxx
+          or not tight and (plan.flows[k].controlled or tap.rate>requested/2)
         tap.splitter=g:add(splitter.name,tap.x+0.5,y+1,4,{
           input_priority=tap.produce and (tap.external and "left" or "right") or nil,
-          output_priority=tap.produce and "left" or "right"},k)
+          output_priority=tap.produce and "left" or divert and "right" or nil},k)
       end
       for x=b.minx,b.maxx do
         if not skip[x] then b.sensors[#b.sensors+1]=g:tile(belt.name,x,y,b.closed and x==b.maxx and 0 or 4,nil,k) end
@@ -471,7 +598,18 @@ local function begin(c,s,plan,holder)
     connection_index=1,special_index=1,stage="routes"}
 end
 function L.begin(c,s,plan,holder)
-  return begin(c,s,plan,holder)
+  if s._spacing then
+    -- Recalculate stream keys and section capacity for the shared bus. The
+    -- compact layout can balance both lanes of collectors that this bus cannot.
+    local raw=Model.calculate(c,s)
+    raw.factory_signature=plan.factory_signature
+    raw.compression_search=plan.compression_search
+    P.prepare(c,s,raw)
+    plan=raw
+  end
+  local work=begin(c,s,plan,holder)
+  work.plan.layout_stats.routing_spacing=s._spacing
+  return work
 end
 local function complete_route(c,w,t,made)
   local g,b=w.g,w.buses[t.key];local plan=w.plan
@@ -488,13 +626,97 @@ local function complete_route(c,w,t,made)
       g:wire(sensor,defines.wire_connector_id.circuit_green,gate,defines.wire_connector_id.circuit_green)
     end
 end
+-- Throttle surplus machine capacity when several recipes draw from a shared supply.
+local function pace_branches(c,g,plan,pace_items,buses)
+  local nodes,loads={},{}
+  for _,node in ipairs(plan.nodes) do
+    nodes[node.id]=node
+    local capacity=node.count*node.speed*60/node.energy
+    for key,amount in pairs(node.input) do
+      local flow=plan.flows[key]
+      if (pace_items or U.split(key)=='fluid') and flow and flow.supply>0 and flow.external<=1e-7 then
+        local load=loads[key] or {recipes=0,capacity=0}
+        load.recipes=load.recipes+1
+        load.capacity=load.capacity+amount*capacity
+        loads[key]=load
+      end
+    end
+  end
+  local clock=C.options(c,'decider-combinator',function(p)return p.tile_width*p.tile_height end)[1]
+  if not clock then return end
+  local signal={type='virtual',name='signal-T'}
+  local wire=defines.wire_connector_id
+  for _,row in ipairs(plan.production_rows or {}) do
+    local node=nodes[row.node]
+    local duty=node.crafts*node.energy/(node.count*node.speed*60)
+    local contested=false
+    for key in pairs(node.input) do
+      local load=loads[key]
+      if load then
+        local flow=plan.flows[key]
+        if pace_items and flow.internal_export or load.recipes>1 and load.capacity>flow.supply+1e-6 then contested=true end
+      end
+    end
+    if contested and duty>0 and duty<0.5 then
+      local machine=prototypes.entity[node.machine]
+      local reach=math.min(machine.get_max_circuit_wire_distance('normal'),clock.get_max_circuit_wire_distance('normal'))
+      if reach>0 and machine.type=='assembling-machine' then
+        local period=math.min(2147483647,math.max(600,math.ceil(1/duty)))
+        local startup_duty=duty
+        if pace_items then
+          for key in pairs(node.output) do
+            local flow=plan.flows[key]
+            if flow.internal_export then
+              -- Each branch takes half until its belt backs up. Budget for the
+              -- amount that can reach the export while those branches fill.
+              for _,port in ipairs(plan.ports) do
+                if port.kind=='out' and port.key==key then
+                  local rate=port.rate
+                  for _,tap in ipairs(buses[key].taps) do
+                    if not tap.produce and not tap.export and rate<flow.supply/duty then rate=rate*2 end
+                  end
+                  startup_duty=math.max(startup_duty,math.min(1,duty*rate/flow.supply))
+                end
+              end
+            end
+          end
+        end
+        local enabled=math.ceil(period*startup_duty*1.15)
+        local width,height=clock.tile_width,clock.tile_height
+        for _,id in ipairs(row.machines) do
+          local e=g.entities[id];local best,x,y
+          for left=math.ceil(e.position.x-reach-width/2),math.floor(e.position.x+reach-width/2) do
+            for top=math.ceil(e.position.y-reach-height/2),math.floor(e.position.y+reach-height/2) do
+              local cx,cy=left+width/2,top+height/2
+              local distance=(cx-e.position.x)^2+(cy-e.position.y)^2
+              if distance<=reach^2 and (not best or distance<best) then
+                local free=true
+                for dx=0,width-1 do for dy=0,height-1 do if not g:free(left+dx,top+dy) then free=false end end end
+                if free then best,x,y=distance,cx,cy end
+              end
+            end
+          end
+          if best then
+            -- The two outputs copy T and add one. Feedback resets to zero at the end of each period.
+            local timer=g:add(clock.name,x,y,0,{control_behavior={decider_conditions={
+              conditions={{first_signal=signal,comparator='<',constant=period-1}},
+              outputs={{signal=signal,copy_count_from_input=true},{signal=signal,copy_count_from_input=false,constant=1}}}}})
+            g:wire(timer,wire.combinator_output_red,timer,wire.combinator_input_red)
+            g:wire(timer,wire.combinator_output_green,e,wire.circuit_green)
+            e.control_behavior={circuit_enabled=true,circuit_condition={first_signal=signal,comparator='<',constant=enabled}}
+          end
+        end
+      end
+    end
+  end
+end
 local function finish(c,s,w)
   local g,plan,overrides,turns,mirror=w.g,w.plan,s.infrastructure or {},w.turns,w.mirror
   -- Final connections can turn an already displayed socket, and belt sizing
   -- can replace its prototype. Redraw any earlier geometry that changed.
   local displayed={}
   for i,e in ipairs(g.entities)do displayed[i]={e.name,e.position.x,e.position.y,e.direction or 0,e.type,e.mirror}end
-  if plan.rate_search and not g:item_edges_valid()then U.fail('layout-ports')end
+  if (plan.rate_search or s._spacing==0) and not g:item_edges_valid()then U.fail('layout-ports')end
   local belt=w.equipment.belt and prototypes.entity[w.equipment.belt]
   local underground=w.equipment.underground and prototypes.entity[w.equipment.underground]
   local splitter=w.equipment.splitter and prototypes.entity[w.equipment.splitter]
@@ -509,7 +731,6 @@ local function finish(c,s,w)
     U.fail('width',Paving.span(s,g)+Paving.margin(s)*2,Paving.maximum(s))
   end
   Frame.align(c,s,g,plan,turns,mirror)
-  local pole=w.power and prototypes.entity[w.power] or Power.add(c,s,g,plan)
   if pipe then
     local bounds={}
     for _,e in ipairs(g.entities) do local marker=g.occupied[G.cell(math.floor(e.position.x),math.floor(e.position.y))]
@@ -519,6 +740,8 @@ local function finish(c,s,w)
     end
     for k,b in pairs(bounds) do if b[3]-b[1]>300 or b[4]-b[2]>300 then U.fail("fluid-extent",U.name(k)) end end
   end
+  if s._spacing and (pipe or s._spacing==0) then pace_branches(c,g,plan,s._spacing==0,w.buses) end
+  local pole=w.power and prototypes.entity[w.power] or Power.add(c,s,g,plan)
   for _,port in ipairs(plan.ports) do
     local p=projected[port.id];local marker=g.occupied[G.cell(p.x,p.y)]
     if not marker then U.fail("port",U.name(port.key))end
@@ -699,6 +922,8 @@ function L.candidate_settings(s,candidate)
       settings._automatic_pole=not(s.infrastructure and s.infrastructure.pole)
       settings.infrastructure.pole=candidate.pole
     end
+    settings._expand_on_congestion=candidate.expand_on_congestion
+    settings._spacing=candidate.spacing
     settings._shape_rows=candidate.rows
     settings._intermediate_bank=candidate.intermediate_bank
     settings._central_spine=candidate.central_spine
@@ -738,8 +963,9 @@ end
 function L.generate(c,s,plan)
   L.prepare(c,s,plan)
   local candidates=L.candidates(c,s,plan)
-  local last,best,best_settings,attempts=nil,nil,nil,0
-  for _,name in ipairs(candidates) do
+  local last,best,best_settings,attempts,tried=nil,nil,nil,0,0
+  for index,name in ipairs(candidates) do
+    tried=index
     local settings=L.candidate_settings(s,name)
     local attempt=U.copy(plan)
     local ok,result=pcall(generate,c,settings,attempt)
@@ -751,7 +977,8 @@ function L.generate(c,s,plan)
     end
     if not ok and s._debug_layout then log('AFP CANDIDATE FAILED '..serpent.line{name=name,error=result})end
     last=result
-    if not ok and(type(result)~='table'or not plan.rate_search and not plan.compression_search and(result[1]~="afp-error.route" and result[1]~="afp-error.layout-overlap" and result[1]~="afp-error.infrastructure"and result[1]~='afp-error.belt-flow'and result[1]~='afp-error.power'))then break end
+    if not L.next_candidate(candidates,index,best,not ok and result) then break end
+    if not ok and(type(result)~='table'or not plan.rate_search and not plan.compression_search and not L.retryable(result))then break end
   end
   if best then
     if not s._skip_compression then
@@ -759,7 +986,7 @@ function L.generate(c,s,plan)
       while not L.compression_advance(c,state,4096)do end
       best=L.compression_finish(state)
     end
-    best.layout_stats.search_attempts=#candidates;best.layout_stats.valid_candidates=attempts
+    best.layout_stats.search_attempts=tried;best.layout_stats.valid_candidates=attempts
     for k in pairs(plan)do plan[k]=nil end;for k,v in pairs(best)do plan[k]=v end;return plan
   end
   error(last,0)
@@ -771,12 +998,12 @@ function L.candidates(c,s,plan)
     result={};for _,p in ipairs(C.options(c,"underground-belt",function(v)return v.belt_speed end)) do result[#result+1]=p.name end
   end
   if #result==0 then U.fail("missing-infrastructure","underground-belt") end
+  if not(s.infrastructure and s.infrastructure.underground)and plan.belt then
+    local matching={};local speed=prototypes.entity[plan.belt].belt_speed
+    for _,name in ipairs(result)do if name and prototypes.entity[name].belt_speed>=speed then matching[#matching+1]=name end end
+    if #matching>0 then result=matching end
+  end
   if plan.rate_search then
-    if not(s.infrastructure and s.infrastructure.underground)and plan.belt then
-      local matching={};local speed=prototypes.entity[plan.belt].belt_speed
-      for _,name in ipairs(result)do if name and prototypes.entity[name].belt_speed>=speed then matching[#matching+1]=name end end
-      if #matching>0 then result=matching end
-    end
     local pole
     if not(s.infrastructure and s.infrastructure.pole)then
       for _,p in ipairs(C.options(c,'electric-pole',function(v)return v.get_supply_area_distance('normal')end))do
@@ -806,8 +1033,8 @@ function L.candidates(c,s,plan)
         for _,rows in ipairs({'single','auto'})do shapes[#shapes+1]={underground=underground or nil,rows=rows,pole=pole,intermediate_bank=14}end
       end
     end
-    return shapes
+    return with_expansion(shapes,s)
   end
-  return result
+  return with_expansion(result,s)
 end
 return L

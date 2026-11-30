@@ -1,5 +1,26 @@
 # Fork changelog
 
+## [0.3.49]
+
+- Retry congested standalone factories with compact assembler rows and closely spaced item belts before widening the layout.
+- Keep splitter exits clear of other item streams and size shared feeds for bursts on a single belt lane.
+- Share ingredients among competing machines during startup and retain full power coverage when refining a large factory would stall the preview.
+
+## [0.3.48]
+
+- Use the wider shared bus when an item-only layout needs room. Size its parallel sections for the single lane each production row can fill.
+
+## [0.3.47]
+
+- Select a tank with usable pipeline connections for surplus fluids and skip underground belt tiers that cannot carry the planned traffic.
+- Give each parallel production section its own bus and intake space during automatic expansion. Large layouts can exceed the original entity limit, share early deliveries across branches and keep the first complete power layout.
+- Pace lightly loaded chemical plants that compete for a shared fluid so they leave enough feedstock for the other production lines during startup.
+
+## [0.3.46]
+
+- Standalone blueprints now try a larger plot when a compact layout runs out of room. Expanded rate plans can use a shared bus, keep each parallel section's fluid feeds nearby, and place roboport relays between grid intersections.
+- Reserve belt approaches before placing machine inserters so competing ports can use different tiles.
+
 ## [0.3.45]
 
 - Size assembler rows for the combined input rate when two ingredients share a belt. The circuits, gears, and sulfur draft now uses two green-circuit assemblers to supply 45 circuits/min internally and export 15/min.

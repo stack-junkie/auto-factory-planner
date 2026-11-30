@@ -166,7 +166,11 @@ function Power.add(c,s,g,plan,reuse,bounds)
     end end
   end
   if optimize then
-    selected=Cover.refine(selected,free_supply,poles)
+    -- Expanded layouts already have complete coverage. Keep the greedy pole
+    -- placement here so a recovery attempt can finish on a large footprint.
+    if not (s._spacing and (#g.entities>30000 or #poles+#selected>64)) then
+      selected=Cover.refine(selected,free_supply,poles)
+    end
     for _,candidate in ipairs(selected)do
       poles[#poles+1]=place_pole(candidate.x,candidate.y,not reuse and{tags={afp_production_power=true}}or nil,candidate.prototype)
     end

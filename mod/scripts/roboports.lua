@@ -138,23 +138,30 @@ local function grid_rectangle(c,s,g,plan,turns,mirror,prototype,target,virtual)
 end
 function R.plan_grid(c,s,g,plan,turns,mirror)
   if not s.snap_grid or not plan.city_blocks then return end
+  if s._spacing and not s.grid_anchor then
+    plan.roboport_bounds=plan.city_blocks.bounds
+    return R.add(c,s,g,plan,turns,mirror,false,true)
+  end
   return grid_rectangle(c,s,g,plan,turns,mirror,Grid.prototype(c,s),plan.city_blocks.bounds,true)
 end
-function R.add(c,s,g,plan,turns,mirror,inside)
-  if not s.roboports or not Grid.available(c,s)then return 0 end
+function R.add(c,s,g,plan,turns,mirror,inside,virtual)
+  if not virtual and (not s.roboports or not Grid.available(c,s)) then return 0 end
   local prototype=Grid.prototype(c,s);local radius=prototype.construction_radius;local span=prototype.logistic_radius*2
   local w,h=prototype.tile_width,prototype.tile_height
   if radius<math.max(w,h)/2+Paving.width or span<math.max(w,h)+1 then U.fail('roboport-space',prototype.localised_name)end
   local body=rectangle(g,0);local target=plan.roboport_bounds or rectangle(g,Paving.width);local ports={};local added=0
   plan.roboport_bounds=target
-  if s.snap_grid then return grid_rectangle(c,s,g,plan,turns,mirror,prototype,target)end
-  local anchor;local context=s._project;local offset=plan.project_offset or context and context.offset
-  local grid=s.snap_grid and Grid.size(c,s)
-  local phase={x=0,y=0}
-  if grid and offset then
-    phase.x,phase.y=U.rotate(-offset.x,-offset.y,(4-turns)%4)
-    if mirror then phase.y=-phase.y end
+  -- A compound standalone plot can have machines on interior grid crossings.
+  -- Cover it with the available grid points and connect the chosen roboports.
+  if s.snap_grid and (not s._spacing or s.grid_anchor) then
+    return grid_rectangle(c,s,g,plan,turns,mirror,prototype,target)
   end
+  local anchor;local context=s._project;local offset=plan.project_offset or context and context.offset
+  -- Internal relays may use the midpoint between primary grid intersections.
+  -- Keep every service footprint on whole tiles, including odd-sized grids.
+  local primary_step=s.snap_grid and Grid.size(c,s)
+  local grid=primary_step and (primary_step%2==0 and primary_step/2 or primary_step)
+  local phase=grid and Grid.phase(s,plan,turns,mirror) or {x=0,y=0}
   local function aligned(x,y)
     if not grid then return true end
     local dx,dy=(x-phase.x)/grid,(y-phase.y)/grid
@@ -174,8 +181,14 @@ function R.add(c,s,g,plan,turns,mirror,inside)
     return true
   end
   local function place(p)
-    local e=g:add(prototype.name,p.x,p.y,0,{tags={afp_roboport=true}})
-    p.entity=e.entity_number;ports[#ports+1]=p;added=added+1
+    if virtual then
+      for x=p.x-w/2,p.x+w/2-1 do for y=p.y-h/2,p.y+h/2-1 do
+        g:reserve(x,y,'roboport-grid')
+      end end
+    else
+      p.entity=g:add(prototype.name,p.x,p.y,0,{tags={afp_roboport=true}}).entity_number
+    end
+    ports[#ports+1]=p;added=added+1
     if #ports>1500 then U.fail('too-large')end
   end
   local sample=math.max(4,math.floor(span/2));local jitter=math.max(w,h,math.min(12,math.floor(sample/2)))
@@ -270,6 +283,13 @@ function R.add(c,s,g,plan,turns,mirror,inside)
     if first<=#ports or not free(vertices[first].x,vertices[first].y)then U.fail('roboport-network',prototype.localised_name)end
     place{x=vertices[first].x,y=vertices[first].y}
     plan.roboport_bridges=(plan.roboport_bridges or 0)+1
+  end
+  if virtual then
+    plan.grid_ports={}
+    for _,p in ipairs(ports) do
+      plan.grid_ports[#plan.grid_ports+1]={position={x=p.x,y=p.y},planned=true}
+    end
+    return 0
   end
   plan.roboports={};for _,p in ipairs(ports)do plan.roboports[#plan.roboports+1]={entity=p.entity,position={x=p.x,y=p.y},construction_radius=prototype.construction_radius,logistic_radius=prototype.logistic_radius}end
   plan.roboport_prototype=prototype.name

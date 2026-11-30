@@ -114,7 +114,7 @@ function B.apply(c,g,plan)
   for _,n in ipairs(plan.nodes)do nodes[n.id]=n end
   for _,row in ipairs(plan.production_rows or{})do
     local n=nodes[row.node]
-    if plan.rate_search and not plan.full_belt_collectors and row.shared_row and n then
+    if n and (plan.rate_search and not plan.full_belt_collectors and row.shared_row or plan.layout_stats.routing_spacing==0 and row.packed) then
       for key in pairs(n.input)do shared_inputs[U.base_key(key)]=true end
     end
     local allocated=n
@@ -258,7 +258,9 @@ function B.apply(c,g,plan)
     -- collectors and ordinary low-volume connections.
     for id,halves in pairs(feeding)do for _,slots in pairs(halves)do
       local ceiling=pools[pieces[id][1].kind];ceiling=ceiling[#ceiling].belt_speed*14400
-      feed_loads[id]=math.max(feed_loads[id]or 0,math.min(ceiling,math.max(slots[1]+slots[2],slots[3]+slots[4])))
+      local peak=math.max(slots[1]+slots[2],slots[3]+slots[4])
+      if plan.layout_stats.routing_spacing==0 then peak=peak*1.15 end
+      feed_loads[id]=math.max(feed_loads[id]or 0,math.min(ceiling,peak))
     end end
   end
   local needed={}

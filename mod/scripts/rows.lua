@@ -112,7 +112,7 @@ local function build_simple_row(options, node, prototype, chosen_inserters, inpu
   local machine_left = options.x + (options.compact and 0 or 3) + output_reach
   local feed_x = machine_left + width + input_reach - 1
   local output_x = machine_left - output_reach
-  local head = options.compact and 2 or options.y + 3
+  local head = options.compact and (options.head or 2) or options.y + 3
   local machine_top = head + (options.compact and 1 or 3)
   local pitch = height + 1
   local count = options.count
@@ -244,7 +244,7 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
   end
 
   local compact = options.fluid_compact
-  local machine_left = compact and options.x + #outputs * 3 + options.reach + 2
+  local machine_left = compact and options.x + #outputs * 3 + options.reach + 2 + (options.spacing or 0)
     or options.x + 4 + #outputs * 4 + options.reach + 3
   local head = options.y + 3
   local pitch = compact and math.max(height + 2 * options.reach + 4, 2 * #requirements + 5)
@@ -261,7 +261,7 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
   end
   for index, requirement in ipairs(inputs) do
     rails[requirement] = {
-      x = machine_left + width + options.reach + (compact and 1 + (index - 1) * 3 or 3 + (index - 1) * 4),
+      x = machine_left + width + options.reach + (options.spacing or 0) + (compact and 1 + (index - 1) * 3 or 3 + (index - 1) * 4),
       input = true,
       req = requirement,
       taps = {},
@@ -295,6 +295,37 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
 
     local fluid_connections = options.ends(prototype, machine_x, machine_y, NORTH)
     local used_boxes, terminals, ports = {}, {}, {}
+    local stubs = {}
+    for index, requirement in ipairs(requirements) do
+      local rail = rails[requirement]
+      local is_fluid = Util.split(requirement.key) == 'fluid'
+      local y = cell_top + 2 + index * 2
+      rail.last = y
+      local id = 'row/' .. row.id .. '/' .. machine_index .. '/' .. index
+      local stub
+      if is_fluid then
+        stub = {x = rail.x, y = y}
+        rail.taps[Geometry.cell(rail.x, y)] = true
+      else
+        stub = {
+          x = rail.x + (requirement.input and -1 or 1),
+          y = y + (requirement.input and 1 or 0),
+          d = 3,
+          plain = true,
+          id = id,
+        }
+        rail.taps[y] = requirement.input and true or nil
+        grid:reserve(stub.x, stub.y, id)
+        for distance = 1, 2 do
+          grid:reserve(stub.x + (requirement.input and -distance or distance), stub.y, id)
+        end
+        if requirement.input then
+          grid:reserve(rail.x - 1, y - 1, 'unused/' .. id)
+        end
+      end
+
+      stubs[requirement] = stub
+    end
     for index, requirement in ipairs(requirements) do
       if Util.split(requirement.key) == 'fluid' then
         local connection
@@ -379,35 +410,10 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
       end
     end
 
-    for index, requirement in ipairs(requirements) do
-      local rail = rails[requirement]
-      local port = ports[requirement]
+    for _, requirement in ipairs(requirements) do
       local is_fluid = Util.split(requirement.key) == 'fluid'
-      local y = cell_top + 2 + index * 2
-      rail.last = y
-
-      local stub
-      if is_fluid then
-        stub = {x = rail.x, y = y}
-        rail.taps[Geometry.cell(rail.x, y)] = true
-      else
-        stub = {
-          x = rail.x + (requirement.input and -1 or 1),
-          y = y + (requirement.input and 1 or 0),
-          d = 3,
-          plain = true,
-          id = port.id,
-        }
-        rail.taps[y] = requirement.input and true or nil
-        grid:reserve(stub.x, stub.y, port.id)
-        for distance = 1, 2 do
-          grid:reserve(stub.x + (requirement.input and -distance or distance), stub.y, port.id)
-        end
-        if requirement.input then
-          grid:reserve(rail.x - 1, y - 1, 'unused/' .. port.id)
-        end
-      end
-
+      local port = ports[requirement]
+      local stub = stubs[requirement]
       options.local_routes[#options.local_routes + 1] = {
         key = requirement.key,
         from = is_fluid and port or requirement.input and stub or port,
@@ -440,7 +446,8 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
         if is_fluid then
           grid:tile(options.pipe.name, rail.x, y, NORTH, nil, requirement.key)
         elseif rail.taps[y] then
-          grid:add(options.splitter.name, rail.x, y + 0.5, SOUTH, {output_priority = 'right'}, requirement.key)
+          local priority = (not options.spacing or y == rail_end) and 'right' or nil
+          grid:add(options.splitter.name, rail.x, y + 0.5, SOUTH, {output_priority = priority}, requirement.key)
         else
           grid:tile(options.belt.name, rail.x, y, requirement.input and SOUTH or NORTH, nil, requirement.key)
         end
@@ -458,7 +465,7 @@ local function build_generic_row(options, node, prototype, requirements, chosen_
     options.connect(requirement.key, port, not requirement.input, requirement.amount * options.crafts, rail.x)
   end
   record_event(options, 'branches', first_entity, options.recipe)
-  return machine_left + width + options.reach + (compact and 3 + #inputs * 3 or 7 + #inputs * 4)
+  return machine_left + width + options.reach + (options.spacing or 0) + (compact and 3 + #inputs * 3 or 7 + #inputs * 4)
 end
 
 -- Two shared feeds supply up to four ingredients. The second feed branches
@@ -471,7 +478,8 @@ local function build_dense_row(options, node, prototype, chosen_inserters, input
   local output_x = options.x
   local feed_x = machine_left + width + 1
   local extra_feed_x = feed_x + (#inputs == 4 and 6 or 4)
-  local head, machine_top, pitch = 2, 6, height + 2
+  local head = options.head or 2
+  local machine_top, pitch = head + 4, height + 2
   local bottom = machine_top + (options.count - 1) * pitch + height - 1
   local row = {
     id = #options.plan.production_rows + 1,
@@ -605,7 +613,9 @@ local function build_parallel_row(options, node, prototype, chosen_inserters, ou
   local machine_left = output_x + 2
   local near_x = machine_left + width + 1
   local far_x = near_x + 1
-  local head, machine_top, pitch = 2, 5, height + 1
+  local head = options.head or 2
+  local far_head = head + 2
+  local machine_top, pitch = head + 3, height + 1
   local middle = math.floor((height - 1) / 2)
   local bottom = machine_top + (options.count - 1) * pitch + height - 1
   local row = {
@@ -658,7 +668,7 @@ local function build_parallel_row(options, node, prototype, chosen_inserters, ou
   for y = head, near_end do
     grid:tile(options.belt.name, near_x, y, SOUTH, nil, group.near)
   end
-  for y = 4, machine_top + (options.count - 1) * pitch + middle do
+  for y = far_head, machine_top + (options.count - 1) * pitch + middle do
     grid:tile(options.belt.name, far_x, y, SOUTH, nil, group.far)
   end
   for y = head, machine_top + (options.count - 1) * pitch + middle do
@@ -686,19 +696,19 @@ local function build_parallel_row(options, node, prototype, chosen_inserters, ou
   local last_x
   if #group.far == 1 then
     last_x = near_x + 4
-    connect_input(group.far[1], last_x, 4, 3, group.far[1].key)
+    connect_input(group.far[1], last_x, far_head, 3, group.far[1].key)
     for x = far_x + 1, last_x - 1 do
-      grid:tile(options.belt.name, x, 4, WEST, nil, group.far)
+      grid:tile(options.belt.name, x, far_head, WEST, nil, group.far)
     end
   else
     local merge_x = near_x + 6
     last_x = merge_x + 1
     merge_inputs(merge_x, group.far)
-    for y = head, 3 do
+    for y = head, far_head - 1 do
       grid:tile(options.belt.name, merge_x, y, SOUTH, nil, group.far)
     end
     for x = far_x + 1, merge_x do
-      grid:tile(options.belt.name, x, 4, WEST, nil, group.far)
+      grid:tile(options.belt.name, x, far_head, WEST, nil, group.far)
     end
   end
 

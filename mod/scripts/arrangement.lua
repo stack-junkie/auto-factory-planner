@@ -63,7 +63,7 @@ function Arrangement.order(plan)
   plan.nodes = ordered
 end
 
-function Arrangement.rows(plan)
+function Arrangement.rows(plan,tight)
   local reservoirs, imports = {}, {}
   for _, port in ipairs(plan.ports) do
     local flow = plan.flows[port.key]
@@ -101,7 +101,7 @@ function Arrangement.rows(plan)
       row.below = 1
     end
 
-    local gap = previous and (row.fluid or previous.fluid) and 4 or 3
+    local gap = previous and (row.fluid or previous.fluid) and 4 or (tight and 2 or 3)
     row.y = previous and previous.y - row.below - previous.above - gap or 0
     rows[key] = row
     previous = row

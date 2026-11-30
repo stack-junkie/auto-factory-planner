@@ -9,7 +9,7 @@ local P={}
 -- their collector; other producers retain the conservative one-lane limit.
 function P.prepare(c,s,plan)
   if plan.sections then return plan end
-  local maxrate,produced=0,0;local balanced=SharedRows.balanceable(c,s,plan)
+  local maxrate,produced=0,0;local balanced=s._spacing and {} or SharedRows.balanceable(c,s,plan)
   for k,f in pairs(plan.flows) do if U.split(k)=="item" then
     maxrate=math.max(maxrate,f.demand+f.fuel,f.supply);produced=math.max(produced,f.supply/(balanced[k]and 2 or 1))
   end end

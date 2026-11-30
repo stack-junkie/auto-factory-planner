@@ -4,7 +4,7 @@ local M=require("scripts.model")
 local L=require("scripts.layout")
 local V=require("scripts.preview")
 local Projects=require('scripts.projects')
-local J={schema=85}
+local J={schema=86}
 local function T(k,...) return {"afp."..k,...} end
 function J.remove(s) if s.job then V.remove(s.job);s.job=nil end end
 function J.start(p,s,playing)
@@ -25,9 +25,6 @@ function J.toggle(j) j.playing=not j.playing;j.request=false end
 function J.next(j) j.playing=false;j.request=true end
 function J.cancel(j) j.status="cancelled";j.playing=false;j.request=false;if j.work then j.work.search=nil end end
 function J.replay(j) V.clear(j);j.playing=false;j.request=false;j.current=nil end
-local function retryable(err)
-  return type(err)=="table" and (err[1]=="afp-error.route" or err[1]=="afp-error.layout-overlap" or err[1]=="afp-error.infrastructure"or err[1]=='afp-error.belt-flow'or err[1]=='afp-error.power')
-end
 function J.tick(p,s,tick)
   local j=s.job;if not j or not j.surface or not j.surface.valid then return end
   local stopped=j.status=="failed" or j.status=="cancelled" or j.status=="done"
@@ -57,6 +54,7 @@ function J.tick(p,s,tick)
     if not j.work then
       local settings=j.final_settings or L.candidate_settings(j.input,j.candidates[j.attempt])
       j.settings=settings
+      j.tried=math.max(j.tried or 0,j.attempt)
       j.work=L.begin(C.build(p.force),settings,U.copy(j.base),j)
       j.total=#j.work.events+#j.work.connections+#j.work.special+2
       return
@@ -76,9 +74,8 @@ function J.tick(p,s,tick)
       j.total=#w.events
       if(w.plan.rate_search or w.plan.compression_search)and not j.best_replay then
         if L.better(w.plan,j.best_plan)then j.best_plan=U.copy(w.plan);j.best_attempt=j.attempt end
-        if j.attempt<#j.candidates then j.attempt=j.attempt+1;j.work=nil;j.current=nil;V.clear(j);return end
+        if L.next_candidate(j.candidates,j.attempt,true) then j.attempt=j.attempt+1;j.work=nil;j.current=nil;V.clear(j);return end
         if j.best_attempt~=j.attempt then j.attempt=j.best_attempt;j.best_replay=true;j.work=nil;j.current=nil;V.clear(j);return end
-        w.plan.layout_stats.search_attempts=#j.candidates
       end
       if not j.compacted then
         j.best_replay=true;j.best_plan=nil
@@ -87,7 +84,7 @@ function J.tick(p,s,tick)
       end
       if j.compaction_summary then w.plan.compression.refinement=U.copy(j.compaction_summary)end
       j.status="done";j.playing=false;j.request=false;s.plan=w.plan
-      if w.plan.rate_search or w.plan.compression_search then w.plan.layout_stats.search_attempts=#j.candidates end
+      if w.plan.rate_search or w.plan.compression_search then w.plan.layout_stats.search_attempts=j.tried or j.attempt end
       j.best_plan=nil
       s.plan.layout_signature=U.layout_signature(j.input)
       if j.search_mark and j.search_mark.valid then j.search_mark.destroy() end
@@ -113,7 +110,7 @@ function J.tick(p,s,tick)
       j.total=j.total or #events
     end
     if j.failure then V.route_marks(p,j,true) end
-    j.status=(retryable(err)or(j.base.rate_search or j.base.compression_search)and type(err)=='table')and j.attempt<#j.candidates and "retry" or "failed"
+    j.status=(L.retryable(err)or(j.base.rate_search or j.base.compression_search)and type(err)=='table')and L.next_candidate(j.candidates,j.attempt,j.best_plan,err) and "retry" or "failed"
     if j.status=='failed'and j.best_attempt and not j.best_replay then j.attempt=j.best_attempt-1;j.best_replay=true;j.status='retry'end
     j.next_tick=tick+90;j.request=j.status=='retry'and stepping and not j.playing or false
     if j.status=="failed" then j.playing=false end

@@ -48,7 +48,7 @@ function G:free(x,y,kind,key,allow,bridge)
   end;return true
 end
 function G:add(name,x,y,d,extra,key)
-  if #self.entities>=30000 then U.fail("too-large") end
+  if #self.entities>=(self.entity_limit or 30000) then U.fail("too-large") end
   local p=prototypes.entity[name];if not p then U.fail("infrastructure",name) end
   local w,h=p.tile_width,p.tile_height;if (d or 0)%8==4 then w,h=h,w end
   local left,top=math.floor(x-w/2+1e-6),math.floor(y-h/2+1e-6)

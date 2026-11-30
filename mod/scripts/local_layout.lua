@@ -873,7 +873,7 @@ function N.begin(c,s,plan,equipment,turns,mirror)
     connection_index=1,special_index=1,stage='routes',route_bounds={x0=g.minx-8,y0=g.miny-8,x1=g.maxx+8,y1=g.maxy+8}}
   work.route_base={entities=U.copy(g.entities),reserved=U.copy(g.reserved),fluid_ports=U.copy(g.fluid_ports),tunnels=U.copy(g.tunnels),item_ports=U.copy(g.item_ports),debug_layout=g.debug_layout,plot_front=g.plot_front,plot_front_body=g.plot_front_body,plot_strip=U.copy(g.plot_strip),bounds={g.minx,g.miny,g.maxx,g.maxy}}
   work.base_event_count=#events;work.route_retries=0;work.route_priorities={}
-  work.retry_limit=equipment.underground.max_underground_distance<=5 and 4 or 10
+  work.retry_limit=s._expand_on_congestion and 1 or equipment.underground.max_underground_distance<=5 and 4 or 10
   return work
 end
 -- Rip up routed connections when a branch becomes enclosed. Give that
