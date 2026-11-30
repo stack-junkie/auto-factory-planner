@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.51]
+
+- Wide layouts place bus rows that do not overlap on the same level, so the belt field under the banks is about half as high on drafts with many items.
+
 ## [0.3.50]
 
 - Tight layouts no longer fail when one input feeds several banks, so small drafts such as Engine units fit one city block.

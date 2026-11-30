@@ -115,6 +115,47 @@ local function latch(g,c,at,key,low,high,sensor,sensorconnector,gate)
   g:wire(e,defines.wire_connector_id.combinator_output_green,gate,defines.wire_connector_id.circuit_green)
   return e
 end
+-- Arrangement.rows gives every flow its own bus row, so the bus field is as high
+-- as the flow count: 32 rows at 3 to 5 tiles each, 118 rows in all, on a draft
+-- with 7 fluids and 25 items. A bus only spans the x range of its taps and ports,
+-- so buses whose ranges stay apart lie in the same row. Rows that need extra
+-- room (reservoirs, closed loops, sensed or thresholded streams) keep their own.
+local function share_bus_rows(buses,plan)
+  local margin=6
+  local ported={};for _,port in ipairs(plan.ports) do ported[port.key]=true end
+  local levels,alone={},{}
+  local keys=U.sorted(buses)
+  table.sort(keys,function(a,b)
+    local ba,bb=buses[a],buses[b]
+    local la,lb=ba.minx,bb.minx
+    if la~=lb then return la<lb end
+    return a<b
+  end)
+  for _,k in ipairs(keys) do
+    local b=buses[k];local flow=plan.flows[k]
+    if b.closed or b.above>0 or b.below>1 or flow.controlled or flow.recycle and ported[k] or (plan.thresholds and plan.thresholds[k]) then
+      alone[#alone+1]={fluid=b.fluid,below=b.below,above=b.above,members={k}}
+    else
+      local lo=b.minx;local m=ported[k] and 16 or margin
+      local placed
+      for _,level in ipairs(levels) do
+        if level.fluid==b.fluid and lo-m>level.right then level.members[#level.members+1]=k;level.right=b.maxx+m;placed=true;break end
+      end
+      if not placed then levels[#levels+1]={fluid=b.fluid,below=1,above=0,right=b.maxx+m,members={k}} end
+    end
+  end
+  table.sort(levels,function(a,b)if a.fluid~=b.fluid then return a.fluid end return false end)
+  local ordered={}
+  for _,level in ipairs(levels) do ordered[#ordered+1]=level end
+  for _,level in ipairs(alone) do ordered[#ordered+1]=level end
+  local previous
+  for _,level in ipairs(ordered) do
+    local gap=previous and (level.fluid or previous.fluid) and 4 or 2
+    level.y=previous and previous.y-level.below-previous.above-gap or 0
+    for _,k in ipairs(level.members) do buses[k].y=level.y end
+    previous=level
+  end
+end
 local function begin(c,s,plan,holder)
   if s.roboports or s.snap_grid then s._roboport_span=Grid.size(c,s)end
   local paving=Paving.validate(c,s);plan.paving_material=paving and paving.name;Paving.limit(s)
@@ -363,6 +404,7 @@ local function begin(c,s,plan,holder)
     if b.closed then b.minx=b.minx-2;b.maxx=b.maxx+2 end
   end
   table.sort(port_x)
+  if tight and #lanes==0 then share_bus_rows(buses,plan) end
   if #lanes>0 then
     local index=0
     for _,lane in ipairs(lanes) do
