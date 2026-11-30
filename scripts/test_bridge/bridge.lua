@@ -45,9 +45,13 @@ local function plan(e,p,s)
   if j.status~='done' and j.status~='failed' then return end
   t.calc_ticks=t.steps
   if j.status=='failed' then finish{status='failed',stage='calculate',error=describe(j.error),calc_ticks=t.calc_ticks};return end
+  -- A blueprint left in the cursor by the save would be exported in place of the new one.
+  if p.cursor_stack and p.cursor_stack.valid_for_read then p.cursor_stack.clear() end
   click('blueprint')
   local stack=p.cursor_stack
   if not (stack and stack.is_blueprint_setup()) then finish{status='failed',stage='blueprint',error=describe(s.error or 'no blueprint'),calc_ticks=t.calc_ticks};return end
+  local exported=#(stack.get_blueprint_entities() or {})
+  if math.abs(exported-#s.plan.entities)>0.01*#s.plan.entities then finish{status='failed',stage='blueprint',error='blueprint has '..exported..' entities, plan has '..#s.plan.entities,calc_ticks=t.calc_ticks};return end
   t.blueprint=stack.export_stack()
   helpers.write_file('afp-test/blueprint.txt',t.blueprint,false)
   local pl=s.plan
