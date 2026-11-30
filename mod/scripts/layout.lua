@@ -67,8 +67,10 @@ local function with_expansion(candidates,s)
   local underground=type(last)=='table' and last.underground or last
   if type(underground)~='string' then underground=nil end
   for _,spacing in ipairs({0,4,8,16}) do
-    candidates[#candidates+1]={underground=underground,rows='spaced',spacing=spacing,
-      pole=type(last)=='table' and last.pole or nil}
+    local pole=type(last)=='table' and last.pole or nil
+    -- Tight rows first reach into the port strip; the plain candidate follows if that cannot be routed.
+    if spacing==0 then candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,pole=pole} end
+    candidates[#candidates+1]={underground=underground,rows='spaced',spacing=spacing,pole=pole}
   end
   return candidates
 end
@@ -447,6 +449,9 @@ local function begin(c,s,plan,holder)
     return Compact.begin(g,events,c,s,plan,specs,{belt=belt,underground=underground,splitter=splitter},turns,mirror)
   end
   local cellx=4
+  -- The port staging only fills a band at the left; banks and buses may start inside the strip.
+  local strip_shift=tight and #lanes==0 and s._strip and A.strip_reach(plan) or 0
+  cellx=cellx-strip_shift
   local entrances={}
   local two_sided
   local port_x
@@ -510,7 +515,7 @@ local function begin(c,s,plan,holder)
       -- Slide the upper line until no two taps need the same cells.
       for shift=0,60 do
         buses=A.rows(plan,tight,true)
-        local lowx,highx=4,4+shift
+        local lowx,highx=4-strip_shift,4-strip_shift+shift
         for i,m in ipairs(measured) do
           local at
           if upper[i] then at=highx;highx=highx+m.width else at=lowx;lowx=lowx+m.width end
@@ -528,14 +533,14 @@ local function begin(c,s,plan,holder)
       for _,b in pairs(buses) do b.taps={} end
       axis=top+machine_top+1
       view=g:reflected_view(axis)
-      upx=4+shift
+      upx=4+shift-strip_shift
     end
   end
   for i,spec in ipairs(specs) do
     local section=spec.node.section or 1
     if s._spacing and not entrances[section] then
       if next(entrances) then cellx=cellx+3*#lanes[section].ports+16 end
-      entrances[section]=cellx-4
+      entrances[section]=cellx-4+strip_shift
     end
     if upper and upper[i] then
       local routes={};local first_row=#plan.production_rows+1
@@ -1116,6 +1121,7 @@ function L.candidate_settings(s,candidate)
     end
     settings._expand_on_congestion=candidate.expand_on_congestion
     settings._spacing=candidate.spacing
+    settings._strip=candidate.strip
     settings._shape_rows=candidate.rows
     settings._intermediate_bank=candidate.intermediate_bank
     settings._central_spine=candidate.central_spine

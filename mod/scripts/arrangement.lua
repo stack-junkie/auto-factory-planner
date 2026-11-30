@@ -139,6 +139,23 @@ function Arrangement.growth_direction(settings,plan,context)
   return y<0 and 1 or x>0 and 2 or y>0 and 3 or 4
 end
 
+-- Fluid ports need more room for separate approaches to their staging points.
+local function entrance_width(plan)
+  local has_fluids = false
+  for key in pairs(plan.flows) do
+    if Util.split(key) == 'fluid' then
+      has_fluids = true
+    end
+  end
+  return has_fluids and (3 * #plan.ports + 8) or (#plan.ports + 4), has_fluids
+end
+
+-- How far banks and buses may start left of x=4. The staging belts only fill a
+-- band of the strip, so the rest is ground the bank lines can use.
+function Arrangement.strip_reach(plan)
+  return math.max(0, entrance_width(plan) - 17)
+end
+
 function Arrangement.ports(plan, settings, rows)
   local top, bottom = 0, 0
   for _, row in pairs(rows) do
@@ -157,15 +174,8 @@ function Arrangement.ports(plan, settings, rows)
   end)
 
   local first_y = math.floor((top + bottom) / 2 - (#plan.ports - 1))
-  local has_fluids = false
-  for key in pairs(plan.flows) do
-    if Util.split(key) == 'fluid' then
-      has_fluids = true
-    end
-  end
-
-  -- Fluid ports need more room for separate approaches to their staging points.
-  local entrance_x = -(has_fluids and (3 * #plan.ports + 8) or (#plan.ports + 4))
+  local width, has_fluids = entrance_width(plan)
+  local entrance_x = -width
   local turns, mirror = Arrangement.orientation(settings)
   for index, port in ipairs(plan.ports) do
     port.index = index

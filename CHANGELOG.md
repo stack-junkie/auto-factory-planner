@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.54]
+
+- Wide layouts with tight rows start their bank lines inside the empty part of the port strip, so large drafts come out up to 30 tiles shorter. The plain start remains the fallback when that cannot be routed.
+
 ## [0.3.53]
 
 - The mod now has its own name (`tight-factory-planner`), prototype prefix (`tfp-`), shortcut icon and hotkey (Ctrl+Shift+G), so it can be installed beside Auto Factory Planner. Drafts saved under the old name do not carry over.
