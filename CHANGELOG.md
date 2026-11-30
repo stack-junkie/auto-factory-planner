@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.56]
+
+- Tight layouts throttle a bank that has spare capacity and a single consumer by the stock of its product: the belt tiles that carry only that product are read on one circuit wire and the machines run only while the count stays small. Where a belt runs underground the wire is bridged with constant combinators. On the Production and Utility science draft this raises the standard measurement from 11.0 and 13.6 to 13.7 and 15.5 per minute; over minutes 90 to 150 it reaches 14.6 and 15.0, so the rest of the shortfall is belts still filling. The test runner takes `--warmup` and `--window` minutes to measure later.
+
 ## [0.3.55]
 
 - Wide layouts with tight rows pack the bus field closer: item levels sit three rows apart, fluid levels three rows apart, the reservoir row needs seven rows below it, and buses may share a level with a 3 tile margin. The Production and Utility science draft shrinks from 213x179 to 213x147 tiles and from 20 to 15 city blocks. The previous row spacing remains as the fallback when a draft cannot be routed that way.

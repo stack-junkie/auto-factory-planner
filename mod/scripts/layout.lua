@@ -837,6 +837,108 @@ local function complete_route(c,w,t,made)
       g:wire(sensor,defines.wire_connector_id.circuit_green,gate,defines.wire_connector_id.circuit_green)
     end
 end
+-- Belt tiles that carry only one item, so their contents can be read as one count.
+local function product_belts(g,key)
+  local want=U.base_key(key);local list={}
+  for _,e in ipairs(g.entities) do
+    local stream=e.tags and e.tags.tfp_stream
+    if stream==want and prototypes.entity[e.name].type=='transport-belt' then list[#list+1]=e end
+  end
+  return list
+end
+-- Read the belt tiles of a product on one green wire. Each tile joins the nearest
+-- tile already on the wire; gaps within wire reach are spanned directly. Longer
+-- gaps (a belt that runs underground) are bridged by constant combinators used as
+-- relays. The group of tiles that reaches the machines is read; tiles that cannot
+-- be bridged are left out.
+local function wire_belts(c,g,belts,reach,machines)
+  local green=defines.wire_connector_id.circuit_green
+  local function d2(a,b)return (a.position.x-b.position.x)^2+(a.position.y-b.position.y)^2 end
+  local seen,groups={},{}
+  for start,first in ipairs(belts) do if not seen[start] then
+    local group,edges,rest={first},{},{}
+    seen[start]=true
+    for i,b in ipairs(belts) do if not seen[i] then rest[#rest+1]={i,b} end end
+    while true do
+      local best,from,at
+      for i,r in ipairs(rest) do for _,a in ipairs(group) do
+        local d=d2(a,r[2])
+        if d<=reach^2 and (not best or d<best) then best,from,at=d,a,i end
+      end end
+      if not at then break end
+      local r=table.remove(rest,at)
+      seen[r[1]]=true;edges[#edges+1]={from,r[2]};group[#group+1]=r[2]
+    end
+    groups[#groups+1]={tiles=group,edges=edges}
+  end end
+  local function reached(group)
+    local n=0
+    for _,e in ipairs(machines) do for _,t in ipairs(group.tiles) do
+      if d2(t,e)<=reach^2 then n=n+1;break end
+    end end
+    return n
+  end
+  local main,mainreach
+  for i,group in ipairs(groups) do
+    local n=reached(group)
+    if not main or n>mainreach or n==mainreach and #group.tiles>#main.tiles then main,mainreach=group,n end
+  end
+  local relay=C.options(c,'constant-combinator',function(p)return p.tile_width*p.tile_height end)[1]
+  local made={}
+  local function find_spot(x,y,a,b,taken)
+    local best
+    for dx=-3,3 do for dy=-3,3 do
+      local cx,cy=math.floor(x)+dx,math.floor(y)+dy
+      local p={position={x=cx+0.5,y=cy+0.5}}
+      if g:free(cx,cy) and not taken[cx..','..cy] and d2(p,a)<=reach^2 and (not b or d2(p,b)<=reach^2) then
+        local d=(cx+0.5-x)^2+(cy+0.5-y)^2
+        if not best or d<best[1] then best={d,cx,cy} end
+      end
+    end end
+    return best
+  end
+  local joined=true
+  while joined and relay do
+    joined=false
+    local best,from,to,other
+    for _,group in ipairs(groups) do if group~=main then
+      for _,a in ipairs(main.tiles) do for _,b in ipairs(group.tiles) do
+        local d=d2(a,b)
+        if not best or d<best then best,from,to,other=d,a,b,group end
+      end end
+    end end
+    if other then
+      local hops=math.ceil(math.sqrt(best)/(reach-1.5))-1
+      local spots,taken,previous={},{},from
+      for i=1,hops do
+        local f=i/(hops+1)
+        local spot=find_spot(from.position.x+(to.position.x-from.position.x)*f,from.position.y+(to.position.y-from.position.y)*f,previous,i==hops and to or nil,taken)
+        if not spot then spots=nil;break end
+        taken[spot[2]..','..spot[3]]=true;spots[#spots+1]=spot
+        previous={position={x=spot[2]+0.5,y=spot[3]+0.5}}
+      end
+      if spots and #spots<=6 then
+        local last=from
+        for _,spot in ipairs(spots) do
+          local e=g:add(relay.name,spot[2]+0.5,spot[3]+0.5,0)
+          made[#made+1]={last,e};last=e
+        end
+        made[#made+1]={last,to}
+        for _,edge in ipairs(other.edges) do main.edges[#main.edges+1]=edge end
+        for _,t in ipairs(other.tiles) do main.tiles[#main.tiles+1]=t end
+        for i,group in ipairs(groups) do if group==other then table.remove(groups,i);break end end
+        joined=true
+      end
+    end
+  end
+  for _,edge in ipairs(main.edges) do g:wire(edge[1],green,edge[2],green) end
+  for _,edge in ipairs(made) do g:wire(edge[1],green,edge[2],green) end
+  return main.tiles
+end
+-- A bank whose product has a single consumer and spare capacity below this share
+-- stops while its own belts hold a small stock of the product (read from the belts).
+local THROTTLE_BELOW_DUTY=0.9
+local function throttle_buffer(per_minute)return math.max(6,math.ceil(per_minute*1.5))end
 -- Throttle surplus machine capacity when several recipes draw from a shared supply.
 local function pace_branches(c,g,plan,pace_items,buses)
   local nodes,loads={},{}
@@ -860,15 +962,48 @@ local function pace_branches(c,g,plan,pace_items,buses)
   for _,row in ipairs(plan.production_rows or {}) do
     local node=nodes[row.node]
     local duty=node.crafts*node.energy/(node.count*node.speed*60)
-    local contested=false
+    local contested,fluid_shared=false,false
     for key in pairs(node.input) do
       local load=loads[key]
       if load then
         local flow=plan.flows[key]
-        if pace_items and flow.internal_export or load.recipes>1 and load.capacity>flow.supply+1e-6 then contested=true end
+        if pace_items and flow.internal_export or load.recipes>1 and load.capacity>flow.supply+1e-6 then contested=true;if U.split(key)=='fluid' then fluid_shared=true end end
       end
     end
-    if contested and duty>0 and duty<0.5 then
+    local throttled
+    if contested and not fluid_shared and duty>0 and duty<THROTTLE_BELOW_DUTY then
+      local outputs={};for key in pairs(node.output) do outputs[#outputs+1]=key end
+      local key=outputs[1]
+      local exported=false
+      for _,port in ipairs(plan.ports) do if port.kind=='out' and port.key==key then exported=true end end
+      local consumers=0
+      for _,other in ipairs(plan.nodes) do if other.input[key] then consumers=consumers+1 end end
+      if #outputs==1 and U.split(key)=='item' and not exported and consumers==1 then
+        local machine=prototypes.entity[node.machine]
+        local belts=product_belts(g,key)
+        local reach=math.min(machine.get_max_circuit_wire_distance('normal'),belts[1] and prototypes.entity[belts[1].name].get_max_circuit_wire_distance('normal') or 0)
+        local row_machines={};for _,id in ipairs(row.machines) do row_machines[#row_machines+1]=g.entities[id] end
+        local linked=#belts>0 and reach>0 and machine.type=='assembling-machine' and wire_belts(c,g,belts,reach,row_machines)
+        if linked then
+          for _,b in ipairs(linked) do b.control_behavior={circuit_read_hand_contents=true,circuit_contents_read_mode=defines.control_behavior.transport_belt.content_read_mode.hold} end
+          local buffer=throttle_buffer(node.crafts*node.output[key])
+          local ok=true
+          for _,id in ipairs(row.machines) do
+            local e=g.entities[id];local best
+            for _,b in ipairs(linked) do
+              local d=(b.position.x-e.position.x)^2+(b.position.y-e.position.y)^2
+              if d<=reach^2 and (not best or d<best[1]) then best={d,b} end
+            end
+            if best then
+              g:wire(best[2],wire.circuit_green,e,wire.circuit_green)
+              e.control_behavior={circuit_enabled=true,circuit_condition={first_signal=U.signal(key),comparator='<',constant=buffer}}
+            else ok=false end
+          end
+          throttled=ok
+        end
+      end
+    end
+    if not throttled and contested and duty>0 and duty<0.5 then
       local machine=prototypes.entity[node.machine]
       local reach=math.min(machine.get_max_circuit_wire_distance('normal'),clock.get_max_circuit_wire_distance('normal'))
       if reach>0 and machine.type=='assembling-machine' then

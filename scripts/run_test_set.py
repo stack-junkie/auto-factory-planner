@@ -157,6 +157,8 @@ def main():
     parser.add_argument("--only", action="append", help="run only this draft (repeatable)")
     parser.add_argument("--record", action="store_true", help="store this run's numbers as the baseline of the drafts run")
     parser.add_argument("--mod", type=Path, default=ROOT / "mod", help="planner mod folder to install (default: mod/)")
+    parser.add_argument("--warmup", type=float, help="warm-up minutes for every draft run (default: the draft file, else 30)")
+    parser.add_argument("--window", type=float, help="measuring window minutes for every draft run (default: the draft file, else 30)")
     parser.add_argument("--timeout", type=int, default=7200, help="seconds allowed per draft")
     args = parser.parse_args()
 
@@ -164,6 +166,11 @@ def main():
     exe = args.factorio.resolve()
     game_root = exe.parent.parent.parent
     drafts = discover(cases, args.only)
+    for draft in drafts:
+        if args.warmup is not None:
+            draft["warmup_minutes"] = args.warmup
+        if args.window is not None:
+            draft["window_minutes"] = args.window
     if not drafts:
         sys.exit("No drafts found in " + str(cases))
     baselines = load_baselines()
