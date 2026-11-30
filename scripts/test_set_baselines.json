@@ -9,9 +9,9 @@
   "five-products": {
     "calc_ticks": 2736,
     "city_blocks": 12,
-    "entities": 4467,
+    "entities": 4399,
     "height": 71,
-    "width": 295
+    "width": 286
   },
   "four-inserters": {
     "calc_ticks": 818,
@@ -29,15 +29,15 @@
   },
   "new-draft": {
     "calc_ticks": 703,
-    "city_blocks": 15,
-    "entities": 6473,
+    "city_blocks": 12,
+    "entities": 6060,
     "height": 147,
-    "width": 213
+    "width": 194
   },
   "robots-roboports": {
     "calc_ticks": 1903,
     "city_blocks": 81,
-    "entities": 27603,
+    "entities": 27596,
     "height": 134,
     "width": 1301
   }
