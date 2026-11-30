@@ -62,9 +62,9 @@ function Mall.add(g,c,s,plan)
         return I.supported(p) and math.floor(-p.inserter_pickup_position[2]+0.5)==1 and math.floor(p.inserter_drop_position[2]+0.5)==1
       end,function(p)return p.get_inserter_rotation_speed('normal') end)
       local pos=port.local_position
-      local box=g:tile(chest.name,pos.x-2,pos.y,0,{bar=stacks,tags={afp_mall={key=U.base_key(port.key),stacks=stacks}}},port.key)
+      local box=g:tile(chest.name,pos.x-2,pos.y,0,{bar=stacks,tags={tfp_mall={key=U.base_key(port.key),stacks=stacks}}},port.key)
       local inserter=g:tile(arm.name,pos.x-1,pos.y,4,{use_filters=true,filters={{index=1,name=name,quality='normal',comparator='='}},
-        tags={afp_mall_output=true}},port.key)
+        tags={tfp_mall_output=true}},port.key)
       plan.mall_buffers[#plan.mall_buffers+1]={key=U.base_key(port.key),stock=stock,stacks=stacks,chest=box.entity_number,inserter=inserter.entity_number}
     end
   end

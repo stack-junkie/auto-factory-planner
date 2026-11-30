@@ -448,6 +448,12 @@ function N.begin(c,s,plan,equipment,turns,mirror)
         feeds=feeds+1
         if t.mixed or t.fluid or not t.key then direct=false end
       end end
+      -- A feed shared by several banks still needs the bay for its splitter.
+      local consumers={}
+      for _,part in ipairs(parts)do for _,t in ipairs(part.terminals)do if not t.produce then
+        for _,key in ipairs(t.keys or{t.key})do consumers[key]=(consumers[key]or 0)+1 end
+      end end end
+      for _,p in ipairs(input_ports)do if(consumers[p.key]or 0)>1 then direct=false end end
       if direct and feeds==1 then bay=0 end
     end
     if #parts==1 and parts[1].group.compact_fanout then bay=0 end

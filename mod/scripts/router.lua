@@ -136,7 +136,7 @@ function R.advance(g,s,budget)
   local function fail(reason)
     if g.debug_layout then helpers.write_file('local-route-failure.json',helpers.table_to_json({entities=g.entities,reserved=g.reserved,item_ports=g.item_ports,from=from,to=to,key=key,id=id,reason=reason}),false)end
     s.failure={reason=reason,from=U.copy(from),to=U.copy(to),key=key,expanded=s.expanded,range=s.maxspan}
-    log("AFP route failed "..(type(key)=='table'and table.concat(key,'|')or key).." "..serpent.line(from).." -> "..serpent.line(to).." underground="..s.maxspan.." reason="..reason.." expanded="..s.expanded)
+    log("TFP route failed "..(type(key)=='table'and table.concat(key,'|')or key).." "..serpent.line(from).." -> "..serpent.line(to).." underground="..s.maxspan.." reason="..reason.." expanded="..s.expanded)
     U.fail("route",U.name(type(key)=='table'and key[1]or key))
   end
   if not free(from.x,from.y) or not free(to.x,to.y) then fail("endpoint") end

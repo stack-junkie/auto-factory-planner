@@ -42,7 +42,7 @@ local function grid_rectangle(c,s,g,plan,turns,mirror,prototype,target,virtual)
   local step=Grid.size(c,s);local phase=Grid.phase(s,plan,turns,mirror)
   local radius=prototype.construction_radius;local w,h=prototype.tile_width,prototype.tile_height
   local axis=Paving.axis(s);local reference=Grid.reference(s);local controller
-  local project=s._project and s._project.id and storage.afp_projects and storage.afp_projects[s._project.id]
+  local project=s._project and s._project.id and storage.tfp_projects and storage.tfp_projects[s._project.id]
   local owned={};for _,entity in pairs(project and project.members or{})do if entity.valid then owned[entity.unit_number or 0]=true end end
   local surface=s.grid_anchor and game.surfaces[s.grid_anchor.surface]or project and project.anchor.surface
   local force=reference and reference.force or project and project.anchor.force
@@ -112,7 +112,7 @@ local function grid_rectangle(c,s,g,plan,turns,mirror,prototype,target,virtual)
     if best then break end
   end
   if not best then
-    log('AFP GRID SPACE '..serpent.line{target=target,phase=phase,columns=columns,rows=rows,axis=axis,front=g.plot_front,controller=controller,strip=plan.grid_strip,city_blocks=plan.city_blocks})
+    log('TFP GRID SPACE '..serpent.line{target=target,phase=phase,columns=columns,rows=rows,axis=axis,front=g.plot_front,controller=controller,strip=plan.grid_strip,city_blocks=plan.city_blocks})
     U.fail('roboport-space',prototype.localised_name)
   end
   if virtual then
@@ -128,7 +128,7 @@ local function grid_rectangle(c,s,g,plan,turns,mirror,prototype,target,virtual)
       g.electric[#g.electric+1]={name=prototype.name,position={x=p.x,y=p.y},direction=0}
       g.minx=math.min(g.minx,p.x-w/2);g.maxx=math.max(g.maxx,p.x+w/2)
       g.miny=math.min(g.miny,p.y-h/2);g.maxy=math.max(g.maxy,p.y+h/2)
-    else entity=g:add(prototype.name,p.x,p.y,0,{tags={afp_roboport=true}}).entity_number;added=added+1 end
+    else entity=g:add(prototype.name,p.x,p.y,0,{tags={tfp_roboport=true}}).entity_number;added=added+1 end
     plan.roboports[#plan.roboports+1]={entity=entity,reference=p.reference,position={x=p.x,y=p.y},
       construction_radius=radius,logistic_radius=prototype.logistic_radius}
   end
@@ -171,7 +171,7 @@ function R.add(c,s,g,plan,turns,mirror,inside,virtual)
     local x,y=U.rotate(context.origin.x-offset.x,context.origin.y-offset.y,(4-turns)%4)
     anchor={x=x,y=mirror and-y or y}
   end
-  for _,e in ipairs(g.entities)do if e.tags and e.tags.afp_roboport then ports[#ports+1]={x=e.position.x,y=e.position.y,entity=e.entity_number}end end
+  for _,e in ipairs(g.entities)do if e.tags and e.tags.tfp_roboport then ports[#ports+1]={x=e.position.x,y=e.position.y,entity=e.entity_number}end end
   local function free(x,y)
     if not aligned(x,y)then return false end
     local left,top=x-w/2,y-h/2
@@ -186,7 +186,7 @@ function R.add(c,s,g,plan,turns,mirror,inside,virtual)
         g:reserve(x,y,'roboport-grid')
       end end
     else
-      p.entity=g:add(prototype.name,p.x,p.y,0,{tags={afp_roboport=true}}).entity_number
+      p.entity=g:add(prototype.name,p.x,p.y,0,{tags={tfp_roboport=true}}).entity_number
     end
     ports[#ports+1]=p;added=added+1
     if #ports>1500 then U.fail('too-large')end

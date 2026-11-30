@@ -142,7 +142,7 @@ function M.apply(c,s,g,plan,equipment,work)
     if p.x~=v.x or p.y~=v.y then
       local belt=prototypes.entity[kind=='item'and equipment.belt or equipment.pipe]
       local underground=prototypes.entity[kind=='item'and(plan.balanced_underground and plan.balanced_underground[port.key]or equipment.underground)or equipment.pipeug]
-      local search=R.begin(start,target,kind,port.key,belt,underground,id,kind=='fluid'and port.kind=='in',old.tags and old.tags.afp_network or port.key)
+      local search=R.begin(start,target,kind,port.key,belt,underground,id,kind=='fluid'and port.kind=='in',old.tags and old.tags.tfp_network or port.key)
       if kind=='item'then R.manual(search,plan.manual_corridor)end
       if work then work.search=search end
       search.reuse={[G.cell(p.x,p.y)]=old.entity_number};search.limit=160000
@@ -154,14 +154,14 @@ function M.apply(c,s,g,plan,equipment,work)
         for cell,reservation in pairs(g.reserved)do if reservation=='output-end/'..port.id then g.reserved[cell]=nil end end
       end
       while not R.advance(g,search,4096)do end;R.build(g,search)
-      if old.tags then old.tags.afp_port=nil end
+      if old.tags then old.tags.tfp_port=nil end
     elseif kind=='item'and oldd~=v.d then U.fail('manual-port-turn',U.name(port.key))end
     local e=g.occupied[G.cell(v.x,v.y)].entity;e.tags=e.tags or{}
-    e.tags.afp_port={id=port.id,key=U.base_key(port.key),kind=port.kind,rate=port.rate,section=port.section or 1,index=port.index}
-    e.tags.afp_port.balanced=port.balanced_export or nil
+    e.tags.tfp_port={id=port.id,key=U.base_key(port.key),kind=port.kind,rate=port.rate,section=port.section or 1,index=port.index}
+    e.tags.tfp_port.balanced=port.balanced_export or nil
     local explicit=s.manual_ports and s.manual_ports[M.id(port)]~=nil
     if port.kind=='out'and plan.automatic_outputs and plan.automatic_outputs[port.id]then port.display_direction=(v.d+2)%4 end
-    e.tags.afp_manual_port=explicit or nil;port.local_position={x=v.x,y=v.y};port.manual=explicit or nil
+    e.tags.tfp_manual_port=explicit or nil;port.local_position={x=v.x,y=v.y};port.manual=explicit or nil
     g.minx=math.min(g.minx,v.x);g.miny=math.min(g.miny,v.y);g.maxx=math.max(g.maxx,v.x+1);g.maxy=math.max(g.maxy,v.y+1)
     for _,display in ipairs(plan.input_displays or{})do if display.port==port.id then
       local panel=g.entities[display.entity]

@@ -1,0 +1,44 @@
+{
+  "engine-units": {
+    "calc_ticks": 648,
+    "city_blocks": 1,
+    "entities": 196,
+    "height": 27,
+    "width": 27
+  },
+  "five-products": {
+    "calc_ticks": 2736,
+    "city_blocks": 12,
+    "entities": 4399,
+    "height": 71,
+    "width": 286
+  },
+  "four-inserters": {
+    "calc_ticks": 818,
+    "city_blocks": 8,
+    "entities": 2623,
+    "height": 57,
+    "width": 172
+  },
+  "green-circuits": {
+    "calc_ticks": 1825,
+    "city_blocks": 8,
+    "entities": 2000,
+    "height": 32,
+    "width": 367
+  },
+  "new-draft": {
+    "calc_ticks": 703,
+    "city_blocks": 12,
+    "entities": 6060,
+    "height": 147,
+    "width": 194
+  },
+  "robots-roboports": {
+    "calc_ticks": 1903,
+    "city_blocks": 81,
+    "entities": 27596,
+    "height": 134,
+    "width": 1301
+  }
+}

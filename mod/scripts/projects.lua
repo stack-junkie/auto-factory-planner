@@ -10,14 +10,14 @@ local Layout=require('scripts.layout')
 local Grid=require('scripts.grid')
 local P={}
 local function init()
-  storage.afp_projects=storage.afp_projects or {}
-  for _,s in pairs(storage.afp or {}) do Mall.migrate(s) end
-  for _,project in pairs(storage.afp_projects) do if project.stock_units~='stacks' then
+  storage.tfp_projects=storage.tfp_projects or {}
+  for _,s in pairs(storage.tfp or {}) do Mall.migrate(s) end
+  for _,project in pairs(storage.tfp_projects) do if project.stock_units~='stacks' then
     Mall.migrate(project.config);Mall.configure(project);project.stock_units='stacks'
   end end
 end
 function P.context(id)
-  local project=storage.afp_projects and storage.afp_projects[id]
+  local project=storage.tfp_projects and storage.tfp_projects[id]
   if not project or not project.anchor.valid then U.fail('project-missing') end
   if not project.inputs then
     if project.revision>0 and project.config then
@@ -59,17 +59,17 @@ function P.context(id)
         end
         if not specs then
           specs={}
-          for slot,e in pairs(project.members) do if e.valid and e.type=='entity-ghost' and e.tags.afp_port then
-            specs[#specs+1]={name=e.ghost_name,entity_number=slot,position=U.copy(e.position),direction=e.direction,tags={afp_port=e.tags.afp_port}}
+          for slot,e in pairs(project.members) do if e.valid and e.type=='entity-ghost' and e.tags.tfp_port then
+            specs[#specs+1]={name=e.ghost_name,entity_number=slot,position=U.copy(e.position),direction=e.direction,tags={tfp_port=e.tags.tfp_port}}
           end end
-          local found={};for _,spec in ipairs(specs) do local port=spec.tags.afp_port;if port.kind=='in' then found[Inputs.id(port)]=true end end
+          local found={};for _,spec in ipairs(specs) do local port=spec.tags.tfp_port;if port.kind=='in' then found[Inputs.id(port)]=true end end
           local model=Model.calculate(c,s);Layout.prepare(c,s,model)
           for _,port in ipairs(model.ports) do if port.kind=='in' and not found[Inputs.id(port)] then U.fail('project-input-migration') end end
           if #specs==0 then U.fail('project-input-migration') end
         end
       end
       project.inputs={}
-      for _,spec in ipairs(specs) do local port=spec.tags and spec.tags.afp_port
+      for _,spec in ipairs(specs) do local port=spec.tags and spec.tags.tfp_port
         if port and port.kind=='in' then project.inputs[#project.inputs+1]={id=Inputs.id(port),key=port.key,section=port.section or 1,
           index=port.index or #project.inputs+1,position=U.copy(spec.position),direction=spec.direction or 0,name=spec.name,active=not port.inactive} end
       end
@@ -105,14 +105,14 @@ function P.context(id)
     for _,spec in ipairs(project.specs or project.pending or{})do
       local kind=prototypes.entity[spec.name].type
       if kind=='transport-belt'or kind=='underground-belt'or kind=='splitter'then
-        for key in (spec.tags and spec.tags.afp_stream or''):gmatch('[^|]+')do keys[key]=true end
+        for key in (spec.tags and spec.tags.tfp_stream or''):gmatch('[^|]+')do keys[key]=true end
       end
     end
     project.recipe_bus_order=U.sorted(keys)
   end
   local orientation=U.copy(project.orientation)
   if not orientation and project.config then local turns,mirror=A.orientation(project.config);orientation={turns=turns,mirror=mirror} end
-  local roboports={};for _,spec in ipairs(project.specs or{})do if spec.tags and spec.tags.afp_roboport then roboports[#roboports+1]={name=spec.name,position=U.copy(spec.position)}end end
+  local roboports={};for _,spec in ipairs(project.specs or{})do if spec.tags and spec.tags.tfp_roboport then roboports[#roboports+1]={name=spec.name,position=U.copy(spec.position)}end end
   local reset_inputs=project.status=='demolished'
   return {id=id,revision=project.revision,origin=U.copy(project.anchor.position),surface=project.anchor.surface.index,offset=U.copy(project.offset),roboports=roboports,
     plot_origin=U.copy(project.area and project.area.origin),
@@ -149,21 +149,21 @@ function P.configuration(s)
   return result
 end
 function P.get(anchor)
-  if not valid(anchor) or anchor.name~='afp-controller' then U.fail('project-missing') end
+  if not valid(anchor) or anchor.name~='tfp-controller' then U.fail('project-missing') end
   init();local id=anchor.unit_number
-  local project=storage.afp_projects[id]
+  local project=storage.tfp_projects[id]
   if not project then
     project={id=id,anchor=anchor,revision=0,members={},retiring={},status='new',marks={}}
-    storage.afp_projects[id]=project
+    storage.tfp_projects[id]=project
   end
   anchor.rotatable=false
   return project
 end
 function P.copy_settings(source,destination,player_index)
   local player=game.get_player(player_index)
-  if not player or not valid(source)or not valid(destination)or source.name~='afp-controller'or destination.name~='afp-controller'or source==destination then return end
+  if not player or not valid(source)or not valid(destination)or source.name~='tfp-controller'or destination.name~='tfp-controller'or source==destination then return end
   if source.force~=player.force or destination.force~=player.force then U.fail('project-force')end
-  local from=P.get(source);local current=storage.afp and storage.afp[player_index]
+  local from=P.get(source);local current=storage.tfp and storage.tfp[player_index]
   local settings=from.copied_settings or from.config
   if current and current.project_id==from.id and current.project_revision==from.revision
     and(current.project_settings_revision or 0)==(from.settings_revision or 0)then settings=current end
@@ -283,9 +283,9 @@ local function mark_conflicts(project,areas)
 end
 function P.built(event)
   local e=event.entity;if not valid(e) then return end
-  if e.name=='afp-controller' then P.get(e);return end
-  local tags=event.tags or (e.type=='entity-ghost' and e.tags) or {};local token=tags.afp_project
-  local project=token and storage.afp_projects and storage.afp_projects[token.id]
+  if e.name=='tfp-controller' then P.get(e);return end
+  local tags=event.tags or (e.type=='entity-ghost' and e.tags) or {};local token=tags.tfp_project
+  local project=token and storage.tfp_projects and storage.tfp_projects[token.id]
   if project and project.revision==token.revision then
     local spec=project.specs and project.specs[token.slot]
     if spec and (e.surface~=project.anchor.surface or e.force~=project.anchor.force
@@ -297,7 +297,7 @@ function P.built(event)
 end
 function P.removed(event)
   local e=event.entity;if not valid(e) then return end
-  local project=storage.afp_projects and storage.afp_projects[e.unit_number]
+  local project=storage.tfp_projects and storage.tfp_projects[e.unit_number]
   if project and project.anchor==e then
     project.status='orphaned';project.pending=nil;project.pending_tiles=nil;clear_marks(project)
     for _,buffer in ipairs(project.buffers or {}) do
@@ -320,7 +320,7 @@ local function placement(project,s,plan,revision)
   local chunks={}
   for _,e in ipairs(entities) do
     e.position={x=offset.x+e.position.x,y=offset.y+e.position.y}
-    e.tags=e.tags or {};e.tags.afp_project={id=project.id,revision=revision,slot=e.entity_number}
+    e.tags=e.tags or {};e.tags.tfp_project={id=project.id,revision=revision,slot=e.entity_number}
     local key=math.floor(e.position.x/32)..'/'..math.floor(e.position.y/32)
     if not chunks[key] then chunks[key]=true;project.anchor.surface.request_to_generate_chunks(e.position,0) end
   end
@@ -343,7 +343,7 @@ local function draw_boundary(project)
     color={r=0.3,g=0.85,b=0.45},width=1,filled=false}
 end
 function P.preview(id,s,plan)
-  local project=storage.afp_projects[id]
+  local project=storage.tfp_projects[id]
   return placement(project,s,plan,project.revision+1)
 end
 local function build(project)
@@ -354,7 +354,7 @@ local function build(project)
   if #areas>0 then project.status='blocked';mark_conflicts(project,areas);return false end
   if #clearing>0 then
     local ok,failed=order_terrain(project,clearing)
-    if not ok then project.status='blocked';project.error={'afp-error.project-deconstruction',failed.localised_name};mark_conflicts(project,{box{name=failed.name,position=failed.position,direction=failed.direction}});return false end
+    if not ok then project.status='blocked';project.error={'tfp-error.project-deconstruction',failed.localised_name};mark_conflicts(project,{box{name=failed.name,position=failed.position,direction=failed.direction}});return false end
     project.retiring=clearing;project.status='deconstructing';return false
   end
   local inventory=game.create_inventory(1);local stack=inventory[1];stack.set_stack{name='blueprint'}
@@ -371,7 +371,7 @@ local function build(project)
   inventory.destroy()
   if not ok then project.error=tostring(result);project.status='blocked';return false end
   for _,e in ipairs(result) do
-    if valid(e) and e.type=='entity-ghost' then local tag=e.tags.afp_project
+    if valid(e) and e.type=='entity-ghost' then local tag=e.tags.tfp_project
       if tag and tag.id==project.id and tag.revision==project.revision then project.members[tag.slot]=e end
     end
   end
@@ -391,13 +391,13 @@ local function build(project)
   return true
 end
 function P.apply(id,s,plan,player_index,expected_revision)
-  init();local project=storage.afp_projects[id]
+  init();local project=storage.tfp_projects[id]
   if not project or not valid(project.anchor) then U.fail('project-missing') end
   if player_index and game.get_player(player_index).force~=project.anchor.force then U.fail('project-force') end
   if expected_revision and expected_revision~=project.revision then U.fail('project-revision') end
   local controller=plan.controller_position;local move_controller=controller and
     (math.abs(controller.x-project.anchor.position.x)>.01 or math.abs(controller.y-project.anchor.position.y)>.01)
-  if move_controller and not project.anchor.surface.can_place_entity{name='afp-controller',position=controller,force=project.anchor.force}then U.fail('controller-space')end
+  if move_controller and not project.anchor.surface.can_place_entity{name='tfp-controller',position=controller,force=project.anchor.force}then U.fail('controller-space')end
   local revision=project.revision+1;local entities,area,tiles=placement(project,s,plan,revision)
   local ignored=owned(project);local clearing=terrain(project,entities,ignored)
   if move_controller then ignored[identity(project.anchor)]=true end
@@ -468,7 +468,7 @@ function P.can_demolish(project)
   return false
 end
 function P.demolish(id,player_index,expected_revision)
-  init();local project=storage.afp_projects[id]
+  init();local project=storage.tfp_projects[id]
   if not project or not valid(project.anchor)then U.fail('project-missing')end
   if player_index and game.get_player(player_index).force~=project.anchor.force then U.fail('project-force')end
   if expected_revision and expected_revision~=project.revision then U.fail('project-revision')end
@@ -498,12 +498,12 @@ function P.demolish(id,player_index,expected_revision)
 end
 function P.init()
   init()
-  for _,project in pairs(storage.afp_projects)do
+  for _,project in pairs(storage.tfp_projects)do
     if valid(project.anchor)and project.pending then release_terrain(project,project.pending)end
   end
 end
 function P.tick(event)
-  for _,project in pairs(storage.afp_projects or {}) do if valid(project.anchor) then
+  for _,project in pairs(storage.tfp_projects or {}) do if valid(project.anchor) then
     if project.pending and event.tick%60==0 then
       local remaining={};for _,e in ipairs(project.retiring) do if valid(e) then remaining[#remaining+1]=e end end;project.retiring=remaining
       if #remaining==0 then build(project) end

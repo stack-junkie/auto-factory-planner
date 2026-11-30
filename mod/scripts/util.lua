@@ -23,7 +23,7 @@ function U.copy(v)
   if type(v)~="table" then return v end
   local t={};for k,x in pairs(v) do t[k]=U.copy(x) end;return t
 end
-function U.fail(k,...) error({"afp-error."..k,...},0) end
+function U.fail(k,...) error({"tfp-error."..k,...},0) end
 function U.add(t,k,n) t[k]=(t[k] or 0)+n end
 function U.fingerprint(v)
   if type(v)~="table" then return type(v)..":"..tostring(v) end

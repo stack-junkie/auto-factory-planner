@@ -63,7 +63,9 @@ function Arrangement.order(plan)
   plan.nodes = ordered
 end
 
-function Arrangement.rows(plan,tight)
+-- With banks on both sides every bus keeps a row above it for the taps that rise to it.
+-- dense is the spaced-0 path with one shared bus field; it takes the tightest gaps.
+function Arrangement.rows(plan,tight,two_sided,dense)
   local reservoirs, imports = {}, {}
   for _, port in ipairs(plan.ports) do
     local flow = plan.flows[port.key]
@@ -92,16 +94,16 @@ function Arrangement.rows(plan,tight)
       sensors = {},
     }
 
-    row.above = row.closed and 3 or 0
+    row.above = row.closed and 3 or two_sided and 1 or 0
     if reservoirs[key] then
-      row.below = 11
+      row.below = dense and 7 or 11
     elseif is_item and flow.controlled and imports[key] then
       row.below = 7
     else
       row.below = 1
     end
 
-    local gap = previous and (row.fluid or previous.fluid) and 4 or (tight and 2 or 3)
+    local gap = previous and (row.fluid or previous.fluid) and (dense and 2 or 4) or (dense and 1 or tight and 2 or 3)
     row.y = previous and previous.y - row.below - previous.above - gap or 0
     rows[key] = row
     previous = row
@@ -138,6 +140,25 @@ function Arrangement.growth_direction(settings,plan,context)
   return y<0 and 1 or x>0 and 2 or y>0 and 3 or 4
 end
 
+-- Fluid ports need more room for separate approaches to their staging points.
+local function entrance_width(plan, stride)
+  local has_fluids = false
+  for key in pairs(plan.flows) do
+    if Util.split(key) == 'fluid' then
+      has_fluids = true
+    end
+  end
+  return has_fluids and ((stride or 3) * #plan.ports + 8) or (#plan.ports + 4), has_fluids
+end
+
+-- How far banks and buses may start left of x=4. The staging belts only fill a
+-- band of the strip, so the rest is ground the bank lines can use. The value
+-- stays the same on a close strip (plan.port_stride 2), which makes the strip
+-- itself narrower and leaves the bank lines where they start.
+function Arrangement.strip_reach(plan)
+  return math.max(0, entrance_width(plan) - 17)
+end
+
 function Arrangement.ports(plan, settings, rows)
   local top, bottom = 0, 0
   for _, row in pairs(rows) do
@@ -155,21 +176,17 @@ function Arrangement.ports(plan, settings, rows)
     return left.id < right.id
   end)
 
-  local first_y = math.floor((top + bottom) / 2 - (#plan.ports - 1))
-  local has_fluids = false
-  for key in pairs(plan.flows) do
-    if Util.split(key) == 'fluid' then
-      has_fluids = true
-    end
-  end
-
-  -- Fluid ports need more room for separate approaches to their staging points.
-  local entrance_x = -(has_fluids and (3 * #plan.ports + 8) or (#plan.ports + 4))
+  -- A close strip (see Layout candidates) puts the staging columns two tiles
+  -- apart and the ports three rows apart, so pipes can pass between port rows.
+  local stride, row_stride = plan.port_stride or 3, plan.port_row_stride or 2
+  local first_y = math.floor((top + bottom) / 2 - (#plan.ports - 1) * row_stride / 2)
+  local width, has_fluids = entrance_width(plan, stride)
+  local entrance_x = -width
   local turns, mirror = Arrangement.orientation(settings)
   for index, port in ipairs(plan.ports) do
     port.index = index
-    port.local_position = {x = entrance_x, y = first_y + (index - 1) * 2}
-    port.staging_position = has_fluids and {x = entrance_x + 3 * index, y = port.local_position.y - 1} or nil
+    port.local_position = {x = entrance_x, y = first_y + (index - 1) * row_stride}
+    port.staging_position = has_fluids and {x = entrance_x + stride * index, y = port.local_position.y - 1} or nil
 
     local x, y = Util.rotate(
       port.local_position.x + 0.5,

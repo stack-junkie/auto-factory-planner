@@ -3,10 +3,10 @@ local G=require("scripts.geometry")
 local Progress=require("scripts.progress")
 local Compression=require("scripts.compression")
 local V={}
-local function T(k,...) return {"afp."..k,...} end
+local function T(k,...) return {"tfp."..k,...} end
 function V.create(p,j)
-  storage.afp_preview_serial=(storage.afp_preview_serial or 0)+1
-  local name="afp-preview-"..script.mod_name.."-"..p.index.."-"..storage.afp_preview_serial
+  storage.tfp_preview_serial=(storage.tfp_preview_serial or 0)+1
+  local name="tfp-preview-"..script.mod_name.."-"..p.index.."-"..storage.tfp_preview_serial
   j.surface=game.create_surface(name,{default_enable_all_autoplace_controls=false,autoplace_settings={entity={treat_missing_as_default=false},decorative={treat_missing_as_default=false}}})
   j.surface.always_day=true;j.surface.freeze_daytime=true
   j.drawn=0;j.view_event=0;j.marks={};j.port_marks={};j.sprites={};j.view={position={x=0,y=0},zoom=0.3,follow=true}
@@ -140,7 +140,7 @@ function V.draw(p,j,last,budget)
   if #tiles>0 then j.surface.set_tiles(tiles,false) end
   for _,e in ipairs(batch) do
     local ghost=j.surface.create_entity{name="entity-ghost",inner_name=e.name,position=e.position,direction=e.direction,mirror=e.mirror,force=p.force,
-      create_build_effect_smoke=false,tags={afp_preview=true},type=e.type,recipe=e.recipe,recipe_quality=e.recipe_quality}
+      create_build_effect_smoke=false,tags={tfp_preview=true},type=e.type,recipe=e.recipe,recipe_quality=e.recipe_quality}
     if not ghost then error("Could not display preview entity: "..e.name) end
     if e.recipe then j.sprites[#j.sprites+1]=rendering.draw_sprite{sprite="recipe/"..e.recipe,target=e.position,surface=j.surface,players={p.index},x_scale=0.6,y_scale=0.6} end
   end
@@ -159,14 +159,14 @@ function V.draw(p,j,last,budget)
   if j.drawn>=last and w.stage=="done" and last==#g.entities then
     if w.plan.controller_position and not j.controller_drawn then
       local slot=w.plan.controller_position;local offset=w.plan.project_offset
-      j.sprites[#j.sprites+1]=rendering.draw_sprite{sprite='item/afp-controller',target={x=slot.x-offset.x,y=slot.y-offset.y},
+      j.sprites[#j.sprites+1]=rendering.draw_sprite{sprite='item/tfp-controller',target={x=slot.x-offset.x,y=slot.y-offset.y},
         surface=j.surface,players={p.index},x_scale=.7,y_scale=.7}
       j.controller_drawn=true
     end
     if not j.grid_reference_drawn then
       for _,port in ipairs(w.plan.roboports or{})do if port.reference then
         j.surface.create_entity{name='entity-ghost',inner_name=w.plan.roboport_prototype,position=Progress.point(w,port.position),force=p.force,
-          create_build_effect_smoke=false,tags={afp_preview=true}}
+          create_build_effect_smoke=false,tags={tfp_preview=true}}
       end end
       j.grid_reference_drawn=true
     end

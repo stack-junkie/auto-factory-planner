@@ -244,7 +244,7 @@ local function build(c,s,group,short,targets,equipment,bus_order,tight,layout)
       local v=chosen;local selected=pick(short,c,{m.key},m.remaining)
       if not selected then U.fail('mall-final',c.machines[m.node.machine].localised_name)end
       local take=arm(selected,v.x,v.y,v.d,{m.key},true);local chest=Mall.chest(c,s,target.stacks)
-      local box=g:tile(chest.name,v.x+v.dx,v.y+v.dy,0,{bar=target.stacks,tags={afp_mall={key=U.base_key(m.key),stacks=target.stacks}}},m.key)
+      local box=g:tile(chest.name,v.x+v.dx,v.y+v.dy,0,{bar=target.stacks,tags={tfp_mall={key=U.base_key(m.key),stacks=target.stacks}}},m.key)
       m.stock={x=v.x+v.dx,y=v.y+v.dy,w=1,h=1};m.chest=box
       m.row.output_inserters[#m.row.output_inserters+1]=take.entity_number
       stocks[#stocks+1]={key=U.base_key(m.key),stock=target.stock,stacks=target.stacks,chest=box.entity_number,inserter=take.entity_number}
@@ -388,15 +388,15 @@ function S.build(c,s,group,short,targets,equipment,bus_order)
     local ok,result=pcall(build,c,s,group,short,targets,equipment,bus_order,true)
     if ok then return SharedFeed.choose(c,s,group,result,function(c,part)part.touching=group.touching;return positions(c,part)end,function(layout)return build(c,s,group,short,targets,equipment,bus_order,true,layout)end)end
     -- Busy machines may need more inserter positions than fit in one strip.
-    if type(result)~='table'or result[1]~='afp-error.item-ports'then error(result,0)end
+    if type(result)~='table'or result[1]~='tfp-error.item-ports'then error(result,0)end
     local separate=U.copy(s);separate._separate_feeds=true
     local fit,part=pcall(build,c,separate,group,short,targets,equipment,bus_order,true)
     if fit then return SharedFeed.choose(c,separate,group,part,function(c,unit)unit.touching=group.touching;return positions(c,unit)end,function(layout)return build(c,separate,group,short,targets,equipment,bus_order,true,layout)end)end
-    if type(part)~='table'or part[1]~='afp-error.item-ports'then error(part,0)end
+    if type(part)~='table'or part[1]~='tfp-error.item-ports'then error(part,0)end
   end
   local ok,part=pcall(build,c,s,group,short,targets,equipment,bus_order,false)
   if ok then return part end
-  if type(part)~='table'or part[1]~='afp-error.item-ports'then error(part,0)end
+  if type(part)~='table'or part[1]~='tfp-error.item-ports'then error(part,0)end
   if(s._legacy_intake or s._legacy_branches)and not(s._legacy_cells or s._legacy_rows or s._legacy_bus or s._legacy_orientation or s._legacy_layout)then
     local separate=U.copy(s);separate._separate_feeds=true
     return build(c,separate,group,short,targets,equipment,bus_order,true)

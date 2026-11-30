@@ -5,7 +5,7 @@ local L=require("scripts.layout")
 local V=require("scripts.preview")
 local Projects=require('scripts.projects')
 local J={schema=86}
-local function T(k,...) return {"afp."..k,...} end
+local function T(k,...) return {"tfp."..k,...} end
 function J.remove(s) if s.job then V.remove(s.job);s.job=nil end end
 function J.start(p,s,playing)
   J.remove(s)
@@ -102,7 +102,7 @@ function J.tick(p,s,tick)
     V.search_cursor(p,j)
   end)
   if not ok then
-    j.error=type(err)=="table" and err or {"afp-error.unexpected",tostring(err)}
+    j.error=type(err)=="table" and err or {"tfp-error.unexpected",tostring(err)}
     j.failure=j.work and j.work.search and j.work.search.failure
     if j.work then
       local events=j.work.events;local last=events[#events] and events[#events].last or 0
@@ -114,7 +114,7 @@ function J.tick(p,s,tick)
     if j.status=='failed'and j.best_attempt and not j.best_replay then j.attempt=j.best_attempt-1;j.best_replay=true;j.status='retry'end
     j.next_tick=tick+90;j.request=j.status=='retry'and stepping and not j.playing or false
     if j.status=="failed" then j.playing=false end
-    log("AFP GENERATION: "..serpent.line(j.error).." attempt="..j.attempt)
+    log("TFP GENERATION: "..serpent.line(j.error).." attempt="..j.attempt)
   end
 end
 function J.status(j)

@@ -172,7 +172,7 @@ function Power.add(c,s,g,plan,reuse,bounds)
       selected=Cover.refine(selected,free_supply,poles)
     end
     for _,candidate in ipairs(selected)do
-      poles[#poles+1]=place_pole(candidate.x,candidate.y,not reuse and{tags={afp_production_power=true}}or nil,candidate.prototype)
+      poles[#poles+1]=place_pole(candidate.x,candidate.y,not reuse and{tags={tfp_production_power=true}}or nil,candidate.prototype)
     end
   end
   if not reuse and plan and plan.power_base and #poles>0 then
@@ -195,7 +195,7 @@ function Power.add(c,s,g,plan,reuse,bounds)
       base=place_pole(found.x,found.y)
       poles[#poles+1]=base
     end
-    base.tags=base.tags or{};base.tags.afp_power_base=true;plan.power_base_entity=base.entity_number
+    base.tags=base.tags or{};base.tags.tfp_power_base=true;plan.power_base_entity=base.entity_number
   end
   if optimize then
     local relays={pole}
@@ -212,7 +212,7 @@ function Power.add(c,s,g,plan,reuse,bounds)
     return pole
   end
   -- Join each pole to the existing network, adding relay poles in free cells.
-  if #poles>0 then poles[1].tags=poles[1].tags or{};poles[1].tags.afp_power=true end
+  if #poles>0 then poles[1].tags=poles[1].tags or{};poles[1].tags.tfp_power=true end
   local degrees={}
   if reuse then for _,e in ipairs(g.entities)do for _,wire in ipairs(e.wires or{})do
     if wire[2]==defines.wire_connector_id.pole_copper and wire[4]==defines.wire_connector_id.pole_copper then
@@ -241,7 +241,7 @@ function Power.add(c,s,g,plan,reuse,bounds)
       end end
       if not nextp then
         local root,path;if s.roboports or s.snap_grid then root,path=detour(connected,degrees,target,wire,pw,ph,g,free_pole)end
-        if not root then log('AFP POWER RELAY BLOCKED '..serpent.line(nearest.position)..' -> '..serpent.line(target.position));U.fail('power')end
+        if not root then log('TFP POWER RELAY BLOCKED '..serpent.line(nearest.position)..' -> '..serpent.line(target.position));U.fail('power')end
         nearest=root
         for _,point in ipairs(path)do local q=place_pole(point.x,point.y);power_wire(nearest,q);connected[#connected+1]=q;nearest=q end
         dist=(nearest.position.x-target.position.x)^2+(nearest.position.y-target.position.y)^2
