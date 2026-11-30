@@ -14,11 +14,11 @@
     "width": 295
   },
   "four-inserters": {
-    "calc_ticks": 815,
+    "calc_ticks": 816,
     "city_blocks": 8,
-    "entities": 2737,
+    "entities": 2623,
     "height": 57,
-    "width": 187
+    "width": 172
   },
   "green-circuits": {
     "calc_ticks": 1825,
@@ -28,11 +28,11 @@
     "width": 367
   },
   "new-draft": {
-    "calc_ticks": 719,
+    "calc_ticks": 717,
     "city_blocks": 20,
-    "entities": 7650,
+    "entities": 7457,
     "height": 179,
-    "width": 243
+    "width": 213
   },
   "robots-roboports": {
     "calc_ticks": 1903,
