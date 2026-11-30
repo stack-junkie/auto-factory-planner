@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.50]
+
+- Tight layouts no longer fail when one input feeds several banks, so small drafts such as Engine units fit one city block.
+
 ## [0.3.49]
 
 - Retry congested standalone factories with compact assembler rows and closely spaced item belts before widening the layout.
