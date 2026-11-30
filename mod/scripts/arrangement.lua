@@ -64,7 +64,8 @@ function Arrangement.order(plan)
 end
 
 -- With banks on both sides every bus keeps a row above it for the taps that rise to it.
-function Arrangement.rows(plan,tight,two_sided)
+-- dense is the spaced-0 path with one shared bus field; it takes the tightest gaps.
+function Arrangement.rows(plan,tight,two_sided,dense)
   local reservoirs, imports = {}, {}
   for _, port in ipairs(plan.ports) do
     local flow = plan.flows[port.key]
@@ -95,14 +96,14 @@ function Arrangement.rows(plan,tight,two_sided)
 
     row.above = row.closed and 3 or two_sided and 1 or 0
     if reservoirs[key] then
-      row.below = 11
+      row.below = dense and 7 or 11
     elseif is_item and flow.controlled and imports[key] then
       row.below = 7
     else
       row.below = 1
     end
 
-    local gap = previous and (row.fluid or previous.fluid) and 4 or (tight and 2 or 3)
+    local gap = previous and (row.fluid or previous.fluid) and (dense and 2 or 4) or (dense and 1 or tight and 2 or 3)
     row.y = previous and previous.y - row.below - previous.above - gap or 0
     rows[key] = row
     previous = row

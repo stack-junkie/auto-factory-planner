@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.55]
+
+- Wide layouts with tight rows pack the bus field closer: item levels sit three rows apart, fluid levels three rows apart, the reservoir row needs seven rows below it, and buses may share a level with a 3 tile margin. The Production and Utility science draft shrinks from 213x179 to 213x147 tiles and from 20 to 15 city blocks. The previous row spacing remains as the fallback when a draft cannot be routed that way.
+
 ## [0.3.54]
 
 - Wide layouts with tight rows start their bank lines inside the empty part of the port strip, so large drafts come out up to 30 tiles shorter. The plain start remains the fallback when that cannot be routed.

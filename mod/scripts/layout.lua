@@ -68,8 +68,11 @@ local function with_expansion(candidates,s)
   if type(underground)~='string' then underground=nil end
   for _,spacing in ipairs({0,4,8,16}) do
     local pole=type(last)=='table' and last.pole or nil
-    -- Tight rows first reach into the port strip; the plain candidate follows if that cannot be routed.
-    if spacing==0 then candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,pole=pole} end
+    -- Dense bus rows come first, then the same layout with the wider rows; the plain candidate follows if neither can be routed.
+    if spacing==0 then
+      candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,dense=true,pole=pole}
+      candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,pole=pole}
+    end
     candidates[#candidates+1]={underground=underground,rows='spaced',spacing=spacing,pole=pole}
   end
   return candidates
@@ -122,8 +125,8 @@ end
 -- with 7 fluids and 25 items. A bus only spans the x range of its taps and ports,
 -- so buses whose ranges stay apart lie in the same row. Rows that need extra
 -- room (reservoirs, closed loops, sensed or thresholded streams) keep their own.
-local function share_bus_rows(buses,plan,two_sided)
-  local margin=6
+local function share_bus_rows(buses,plan,two_sided,dense)
+  local margin=dense and 3 or 6
   local ported={};for _,port in ipairs(plan.ports) do ported[port.key]=true end
   local levels,alone={},{}
   local keys=U.sorted(buses)
@@ -152,7 +155,9 @@ local function share_bus_rows(buses,plan,two_sided)
   for _,level in ipairs(alone) do ordered[#ordered+1]=level end
   local previous
   for _,level in ipairs(ordered) do
-    local gap=previous and (level.fluid or previous.fluid) and 4 or 2
+    -- A tap needs its stub row and one more free row for the underground entrance,
+    -- so two item levels keep two free rows between them (dense) or three.
+    local gap=previous and (level.fluid or previous.fluid) and (dense and 1 or 4) or (dense and 1 or 2)
     level.y=previous and previous.y-level.below-previous.above-gap or 0
     for _,k in ipairs(level.members) do buses[k].y=level.y end
     previous=level
@@ -208,22 +213,31 @@ local function choose_upper(measured,field,limit,axis)
 end
 -- Count cells claimed by two different taps. A tap claims its splitter, its stub
 -- and the straight run behind the stub, on the side of the bus its bank is on.
-local function tap_overlaps(buses)
+local function tap_overlaps(buses,plan)
   local used,count,id={},0,0
   local function claim(x,y)
     local k=x..','..y
     if used[k] and used[k]~=id then count=count+1 else used[k]=id end
   end
+  local function tap(b,t)
+    id=id+1
+    local dy=t.up and -1 or 1
+    local stub=t.x+(t.produce and -1 or 1)
+    claim(t.x,b.y);claim(t.x,b.y+dy)
+    claim(stub,b.y+dy);claim(t.x+(t.produce and 1 or -1),b.y+dy)
+    if not t.produce then claim(stub,b.y+2*dy);claim(stub,b.y+3*dy) end
+  end
   for _,k in ipairs(U.sorted(buses)) do
     local b=buses[k]
-    if not b.fluid then for _,t in ipairs(b.taps) do
-      id=id+1
-      local dy=t.up and -1 or 1
-      local stub=t.x+(t.produce and -1 or 1)
-      claim(t.x,b.y);claim(t.x,b.y+dy)
-      claim(stub,b.y+dy);claim(t.x+(t.produce and 1 or -1),b.y+dy)
-      if not t.produce then claim(stub,b.y+2*dy);claim(stub,b.y+3*dy) end
-    end end
+    if not b.fluid then for _,t in ipairs(b.taps) do tap(b,t) end end
+  end
+  -- External item ports leave the bus the same way, below it, beyond its first and last tap.
+  for _,port in ipairs(plan and plan.ports or {}) do
+    local b=buses[port.key]
+    if b and not b.fluid then
+      local import=port.kind=='in'
+      tap(b,{x=import and b.import_x or b.export_x,produce=import})
+    end
   end
   return count
 end
@@ -288,6 +302,7 @@ local function begin(c,s,plan,holder)
   local flowkeys=U.sorted(plan.flows)
   local connections={}
   local tight=s._spacing==0
+  local dense=tight and s._dense
   g.isolate_items=tight
   local lanes={}
   local buses
@@ -304,7 +319,7 @@ local function begin(c,s,plan,holder)
       for key,bus in pairs(lane.buses) do buses[key]=bus end
     end
   else
-    buses=A.rows(plan,tight)
+    buses=A.rows(plan,tight,nil,dense)
   end
   local rowroutes={};plan.production_rows={}
   local machine_top=0;for _,b in pairs(buses) do machine_top=math.max(machine_top,b.y+b.below) end
@@ -471,7 +486,7 @@ local function begin(c,s,plan,holder)
       if b.closed then b.minx=b.minx-2;b.maxx=b.maxx+2 end
     end
     table.sort(port_x)
-    if tight and #lanes==0 then share_bus_rows(buses,plan,two_sided) end
+    if tight and #lanes==0 then share_bus_rows(buses,plan,two_sided,dense) end
   end
   local function bank_options(spec,grid,x,link,routes,rows_plan,notes)
     local row_limit
@@ -514,7 +529,7 @@ local function begin(c,s,plan,holder)
       two_sided=true
       -- Slide the upper line until no two taps need the same cells.
       for shift=0,60 do
-        buses=A.rows(plan,tight,true)
+        buses=A.rows(plan,tight,true,dense)
         local lowx,highx=4-strip_shift,4-strip_shift+shift
         for i,m in ipairs(measured) do
           local at
@@ -522,9 +537,9 @@ local function begin(c,s,plan,holder)
           for _,t in ipairs(m.taps) do local b=buses[t.key];b.taps[#b.taps+1]={x=at+t.x,produce=t.produce,up=upper[i]} end
         end
         span_buses()
-        if tap_overlaps(buses)==0 then chosen=shift;break end
+        if tap_overlaps(buses,dense and plan)==0 then chosen=shift;break end
       end
-      if not chosen then two_sided=nil;upper=nil;buses=A.rows(plan,tight) end
+      if not chosen then two_sided=nil;upper=nil;buses=A.rows(plan,tight,nil,dense) end
     end
     if upper then
       local shift=chosen
@@ -694,7 +709,7 @@ local function begin(c,s,plan,holder)
       reservoir(p.key,point,p.kind=="out",entrances[p.section or 1] or 0)
     else
       local x=entrances[p.section or 1] or 0 -- Both ends of a pressure network can connect at its entrance.
-      for n=1,2 do g:reserve(x,b.y+1+n,id,p.key) end
+      for n=1,dense and 1 or 2 do g:reserve(x,b.y+1+n,id,p.key) end
       special[#special+1]={key=p.key,from=p.kind=="in" and point or {x=x,y=b.y+1},to=p.kind=="in" and {x=x,y=b.y+1} or point,id=id,bus_x=x}
     end
   end
@@ -1122,6 +1137,7 @@ function L.candidate_settings(s,candidate)
     settings._expand_on_congestion=candidate.expand_on_congestion
     settings._spacing=candidate.spacing
     settings._strip=candidate.strip
+    settings._dense=candidate.dense
     settings._shape_rows=candidate.rows
     settings._intermediate_bank=candidate.intermediate_bank
     settings._central_spine=candidate.central_spine
