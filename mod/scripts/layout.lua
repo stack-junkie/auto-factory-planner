@@ -57,7 +57,7 @@ function L.next_candidate(candidates,index,has_solution,err)
   end
   return grow and candidates[index+1]~=nil
 end
-local function with_expansion(candidates,s)
+local function with_expansion(candidates,s,fluids)
   if s._project or s.mode=='mall' then return candidates end
   for key,enabled in pairs(s) do
     if type(key)=='string' and key:match('^_legacy_') and enabled then return candidates end
@@ -70,6 +70,8 @@ local function with_expansion(candidates,s)
     local pole=type(last)=='table' and last.pole or nil
     -- Dense bus rows come first, then the same layout with the wider rows; the plain candidate follows if neither can be routed.
     if spacing==0 then
+      -- Close strip: narrower port strip and one tile less between banks. Tried first for plans with fluid ports; the plain strip below is its fallback.
+      if fluids then candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,dense=true,close=true,pole=pole} end
       candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,dense=true,pole=pole}
       candidates[#candidates+1]={underground=underground,rows='spaced',spacing=0,strip=true,pole=pole}
     end
@@ -237,6 +239,19 @@ local function tap_overlaps(buses,plan)
     if b and not b.fluid then
       local import=port.kind=='in'
       tap(b,{x=import and b.import_x or b.export_x,produce=import})
+    end
+  end
+  return count
+end
+-- Straight buses carry items toward higher x, so a consumer left of every producer starves.
+local function tap_misordered(buses)
+  local count=0
+  for _,k in ipairs(U.sorted(buses)) do
+    local b=buses[k]
+    if not b.fluid then
+      local first=math.huge
+      for _,t in ipairs(b.taps) do if t.produce then first=math.min(first,t.x) end end
+      if first<math.huge then for _,t in ipairs(b.taps) do if not t.produce and t.x<first then count=count+1 end end end
     end
   end
   return count
@@ -467,6 +482,7 @@ local function begin(c,s,plan,holder)
   -- The port staging only fills a band at the left; banks and buses may start inside the strip.
   local strip_shift=tight and #lanes==0 and s._strip and A.strip_reach(plan) or 0
   cellx=cellx-strip_shift
+  if tight and #lanes==0 and s._strip and s._close then plan.port_stride,plan.port_row_stride=2,3 end
   local entrances={}
   local two_sided
   local port_x
@@ -496,7 +512,7 @@ local function begin(c,s,plan,holder)
       row_limit=math.max(1,math.floor((Paving.limit(s)-(machine_top-highest)-24)/pitch))
     end
     return {g=grid,x=x,y=machine_top+5+(s._spacing or 0),reach=spec.reach,belt=belt,splitter=splitter,pipe=pipe,pipeug=pipeug,shared=spec.shared,
-      gap=5,compact=tight,head=machine_top+6,parallel=spec.parallel,underground=underground,
+      gap=s._close and 4 or 5,compact=tight,head=machine_top+6,parallel=spec.parallel,underground=underground,
       fluid_compact=(pipe or tight) and not(s._legacy_layout or s._legacy_rate),
       spacing=s._spacing,row_limit=row_limit,
       ends=ends,connect=link,events=notes,local_routes=routes,plan=rows_plan,recipe=spec.recipe}
@@ -537,8 +553,10 @@ local function begin(c,s,plan,holder)
           for _,t in ipairs(m.taps) do local b=buses[t.key];b.taps[#b.taps+1]={x=at+t.x,produce=t.produce,up=upper[i]} end
         end
         span_buses()
-        if tap_overlaps(buses,dense and plan)==0 then chosen=shift;break end
+        if tap_overlaps(buses,dense and plan)==0 and(not s._close or tap_misordered(buses)==0)then chosen=shift;break end
       end
+      -- A close strip is only worth building as two lines; the plain strip handles the rest.
+      if not chosen and s._close then U.fail('layout-ports') end
       if not chosen then two_sided=nil;upper=nil;buses=A.rows(plan,tight,nil,dense) end
     end
     if upper then
@@ -1273,6 +1291,7 @@ function L.candidate_settings(s,candidate)
     settings._spacing=candidate.spacing
     settings._strip=candidate.strip
     settings._dense=candidate.dense
+    settings._close=candidate.close
     settings._shape_rows=candidate.rows
     settings._intermediate_bank=candidate.intermediate_bank
     settings._central_spine=candidate.central_spine
@@ -1341,7 +1360,7 @@ function L.generate(c,s,plan)
   error(last,0)
 end
 function L.candidates(c,s,plan)
-  local hasitems=false;for k in pairs(plan.flows) do if U.split(k)=="item" then hasitems=true end end
+  local hasitems,hasfluids=false,false;for k in pairs(plan.flows) do if U.split(k)=="item" then hasitems=true else hasfluids=true end end
   local result={false}
   if hasitems and not(s.infrastructure and s.infrastructure.underground)then
     result={};for _,p in ipairs(C.options(c,"underground-belt",function(v)return v.belt_speed end)) do result[#result+1]=p.name end
@@ -1382,8 +1401,8 @@ function L.candidates(c,s,plan)
         for _,rows in ipairs({'single','auto'})do shapes[#shapes+1]={underground=underground or nil,rows=rows,pole=pole,intermediate_bank=14}end
       end
     end
-    return with_expansion(shapes,s)
+    return with_expansion(shapes,s,hasfluids)
   end
-  return with_expansion(result,s)
+  return with_expansion(result,s,hasfluids)
 end
 return L

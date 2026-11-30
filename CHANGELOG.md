@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.57]
+
+- Wide layouts with tight rows and fluid ports try a close port strip first: staging columns sit two tiles apart instead of three, ports sit three rows apart so pipes can pass between them, and banks keep four tiles between them instead of five. When the bank lines are split in two, the upper line is placed so no bus has a consumer upstream of its producers. The Production and Utility science draft shrinks from 213x147 to 194x147 tiles and from 15 to 12 city blocks. The previous strip remains as the fallback when a draft cannot be routed that way.
+
 ## [0.3.56]
 
 - Tight layouts throttle a bank that has spare capacity and a single consumer by the stock of its product: the belt tiles that carry only that product are read on one circuit wire and the machines run only while the count stays small. Where a belt runs underground the wire is bridged with constant combinators. On the Production and Utility science draft this raises the standard measurement from 11.0 and 13.6 to 13.7 and 15.5 per minute; over minutes 90 to 150 it reaches 14.6 and 15.0, so the rest of the shortfall is belts still filling. The test runner takes `--warmup` and `--window` minutes to measure later.

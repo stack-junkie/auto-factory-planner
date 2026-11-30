@@ -141,18 +141,20 @@ function Arrangement.growth_direction(settings,plan,context)
 end
 
 -- Fluid ports need more room for separate approaches to their staging points.
-local function entrance_width(plan)
+local function entrance_width(plan, stride)
   local has_fluids = false
   for key in pairs(plan.flows) do
     if Util.split(key) == 'fluid' then
       has_fluids = true
     end
   end
-  return has_fluids and (3 * #plan.ports + 8) or (#plan.ports + 4), has_fluids
+  return has_fluids and ((stride or 3) * #plan.ports + 8) or (#plan.ports + 4), has_fluids
 end
 
 -- How far banks and buses may start left of x=4. The staging belts only fill a
--- band of the strip, so the rest is ground the bank lines can use.
+-- band of the strip, so the rest is ground the bank lines can use. The value
+-- stays the same on a close strip (plan.port_stride 2), which makes the strip
+-- itself narrower and leaves the bank lines where they start.
 function Arrangement.strip_reach(plan)
   return math.max(0, entrance_width(plan) - 17)
 end
@@ -174,14 +176,17 @@ function Arrangement.ports(plan, settings, rows)
     return left.id < right.id
   end)
 
-  local first_y = math.floor((top + bottom) / 2 - (#plan.ports - 1))
-  local width, has_fluids = entrance_width(plan)
+  -- A close strip (see Layout candidates) puts the staging columns two tiles
+  -- apart and the ports three rows apart, so pipes can pass between port rows.
+  local stride, row_stride = plan.port_stride or 3, plan.port_row_stride or 2
+  local first_y = math.floor((top + bottom) / 2 - (#plan.ports - 1) * row_stride / 2)
+  local width, has_fluids = entrance_width(plan, stride)
   local entrance_x = -width
   local turns, mirror = Arrangement.orientation(settings)
   for index, port in ipairs(plan.ports) do
     port.index = index
-    port.local_position = {x = entrance_x, y = first_y + (index - 1) * 2}
-    port.staging_position = has_fluids and {x = entrance_x + 3 * index, y = port.local_position.y - 1} or nil
+    port.local_position = {x = entrance_x, y = first_y + (index - 1) * row_stride}
+    port.staging_position = has_fluids and {x = entrance_x + stride * index, y = port.local_position.y - 1} or nil
 
     local x, y = Util.rotate(
       port.local_position.x + 0.5,
