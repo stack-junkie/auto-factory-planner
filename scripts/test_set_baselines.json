@@ -14,7 +14,7 @@
     "width": 295
   },
   "four-inserters": {
-    "calc_ticks": 816,
+    "calc_ticks": 818,
     "city_blocks": 8,
     "entities": 2623,
     "height": 57,
@@ -28,16 +28,16 @@
     "width": 367
   },
   "new-draft": {
-    "calc_ticks": 717,
-    "city_blocks": 20,
-    "entities": 7457,
-    "height": 179,
+    "calc_ticks": 703,
+    "city_blocks": 15,
+    "entities": 6473,
+    "height": 147,
     "width": 213
   },
   "robots-roboports": {
     "calc_ticks": 1903,
     "city_blocks": 81,
-    "entities": 27607,
+    "entities": 27603,
     "height": 134,
     "width": 1301
   }
