@@ -28,11 +28,11 @@
     "width": 367
   },
   "new-draft": {
-    "calc_ticks": 742,
-    "city_blocks": 27,
-    "entities": 8657,
-    "height": 132,
-    "width": 421
+    "calc_ticks": 719,
+    "city_blocks": 20,
+    "entities": 7650,
+    "height": 179,
+    "width": 243
   },
   "robots-roboports": {
     "calc_ticks": 1903,

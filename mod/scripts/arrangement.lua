@@ -63,7 +63,8 @@ function Arrangement.order(plan)
   plan.nodes = ordered
 end
 
-function Arrangement.rows(plan,tight)
+-- With banks on both sides every bus keeps a row above it for the taps that rise to it.
+function Arrangement.rows(plan,tight,two_sided)
   local reservoirs, imports = {}, {}
   for _, port in ipairs(plan.ports) do
     local flow = plan.flows[port.key]
@@ -92,7 +93,7 @@ function Arrangement.rows(plan,tight)
       sensors = {},
     }
 
-    row.above = row.closed and 3 or 0
+    row.above = row.closed and 3 or two_sided and 1 or 0
     if reservoirs[key] then
       row.below = 11
     elseif is_item and flow.controlled and imports[key] then

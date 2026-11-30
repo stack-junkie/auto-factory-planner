@@ -1,5 +1,9 @@
 # Fork changelog
 
+## [0.3.52]
+
+- Wide layouts with a long line of banks place tall banks on one side of the bus field and short banks on the other, which roughly halves the length of large drafts.
+
 ## [0.3.51]
 
 - Wide layouts place bus rows that do not overlap on the same level, so the belt field under the banks is about half as high on drafts with many items.

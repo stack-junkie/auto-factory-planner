@@ -120,7 +120,7 @@ end
 -- with 7 fluids and 25 items. A bus only spans the x range of its taps and ports,
 -- so buses whose ranges stay apart lie in the same row. Rows that need extra
 -- room (reservoirs, closed loops, sensed or thresholded streams) keep their own.
-local function share_bus_rows(buses,plan)
+local function share_bus_rows(buses,plan,two_sided)
   local margin=6
   local ported={};for _,port in ipairs(plan.ports) do ported[port.key]=true end
   local levels,alone={},{}
@@ -133,7 +133,7 @@ local function share_bus_rows(buses,plan)
   end)
   for _,k in ipairs(keys) do
     local b=buses[k];local flow=plan.flows[k]
-    if b.closed or b.above>0 or b.below>1 or flow.controlled or flow.recycle and ported[k] or (plan.thresholds and plan.thresholds[k]) then
+    if b.closed or b.above>(two_sided and 1 or 0) or b.below>1 or flow.controlled or flow.recycle and ported[k] or (plan.thresholds and plan.thresholds[k]) then
       alone[#alone+1]={fluid=b.fluid,below=b.below,above=b.above,members={k}}
     else
       local lo=b.minx;local m=ported[k] and 16 or margin
@@ -141,7 +141,7 @@ local function share_bus_rows(buses,plan)
       for _,level in ipairs(levels) do
         if level.fluid==b.fluid and lo-m>level.right then level.members[#level.members+1]=k;level.right=b.maxx+m;placed=true;break end
       end
-      if not placed then levels[#levels+1]={fluid=b.fluid,below=1,above=0,right=b.maxx+m,members={k}} end
+      if not placed then levels[#levels+1]={fluid=b.fluid,below=1,above=two_sided and 1 or 0,right=b.maxx+m,members={k}} end
     end
   end
   table.sort(levels,function(a,b)if a.fluid~=b.fluid then return a.fluid end return false end)
@@ -155,6 +155,82 @@ local function share_bus_rows(buses,plan)
     for _,k in ipairs(level.members) do buses[k].y=level.y end
     previous=level
   end
+end
+-- A long single line of banks can sit on both sides of the bus field. Banks that
+-- touch a closed, sensed or thresholded stream keep the side below the field.
+local function bank_eligible(spec,plan,s)
+  local _,_,exact=G.reflection(spec.prototype,0)
+  if not exact then return false end
+  local thresholds=plan.thresholds or s.thresholds
+  for _,req in ipairs(spec.requirements) do
+    local flow=plan.flows[req.key]
+    if U.split(req.key)=='item' and (flow.bootstrap or flow.controlled
+      or thresholds and (thresholds[req.key] or thresholds[U.base_key(req.key)])) then return false end
+  end
+  return true
+end
+local split_line=150
+local port_strip=52
+-- measured[i] holds the width, height and tap columns of bank i built at x=4.
+-- Returns the list of banks for the upper side, or nil when one line is better.
+local function choose_upper(measured,field,limit,axis)
+  local total,tallest=0,0
+  for _,m in ipairs(measured) do total=total+m.width;tallest=math.max(tallest,m.height) end
+  if total<=split_line then return nil end
+  local free={}
+  for i,m in ipairs(measured) do if m.eligible then free[#free+1]=i end end
+  table.sort(free,function(a,b)
+    if measured[a].height~=measured[b].height then return measured[a].height>measured[b].height end
+    return a<b
+  end)
+  local single=(total+port_strip)*(tallest+field)
+  local best,best_area,best_cut
+  for cut=0,#free-1 do
+    local lower={};for i,m in ipairs(measured) do if not m.eligible then lower[i]=true end end
+    for n=1,cut do lower[free[n]]=true end
+    local length={0,0};local height={0,0}
+    for i,m in ipairs(measured) do
+      local side=lower[i] and 1 or 2
+      length[side]=length[side]+m.width;height[side]=math.max(height[side],m.height)
+    end
+    if length[2]>0 then
+      local long,deep=math.max(length[1],length[2])+port_strip,height[1]+height[2]+field+10
+      local area=long*deep
+      if limit and (axis=='y' and deep or long)>limit then area=nil end
+      if area and (not best_area or area<best_area) then best,best_area,best_cut=lower,area,cut end
+    end
+  end
+  if not best or best_area>single*0.85 then return nil end
+  local upper={};for i in ipairs(measured) do if not best[i] then upper[i]=true end end
+  return upper
+end
+-- Count cells claimed by two different taps. A tap claims its splitter, its stub
+-- and the straight run behind the stub, on the side of the bus its bank is on.
+local function tap_overlaps(buses)
+  local used,count,id={},0,0
+  local function claim(x,y)
+    local k=x..','..y
+    if used[k] and used[k]~=id then count=count+1 else used[k]=id end
+  end
+  for _,k in ipairs(U.sorted(buses)) do
+    local b=buses[k]
+    if not b.fluid then for _,t in ipairs(b.taps) do
+      id=id+1
+      local dy=t.up and -1 or 1
+      local stub=t.x+(t.produce and -1 or 1)
+      claim(t.x,b.y);claim(t.x,b.y+dy)
+      claim(stub,b.y+dy);claim(t.x+(t.produce and 1 or -1),b.y+dy)
+      if not t.produce then claim(stub,b.y+2*dy);claim(stub,b.y+3*dy) end
+    end end
+  end
+  return count
+end
+local function flip_point(p,axis)
+  if not p then return p end
+  local q={};for k,v in pairs(p) do q[k]=v end
+  q.y=axis-1-p.y
+  if p.d and p.d%2==0 then q.d=(p.d+2)%4 end
+  return q
 end
 local function begin(c,s,plan,holder)
   if s.roboports or s.snap_grid then s._roboport_span=Grid.size(c,s)end
@@ -230,8 +306,8 @@ local function begin(c,s,plan,holder)
   end
   local rowroutes={};plan.production_rows={}
   local machine_top=0;for _,b in pairs(buses) do machine_top=math.max(machine_top,b.y+b.below) end
-  local function connect(k,port,produce,rate,x)
-    local b=buses[k];local tap={x=x,port=port,produce=produce,key=k,rate=rate,bus='recipe',line=tonumber(port.id:match('^row/(%d+)/'))}
+  local function connect(k,port,produce,rate,x,up)
+    local b=buses[k];local tap={x=x,port=port,produce=produce,key=k,rate=rate,bus='recipe',line=tonumber(port.id:match('^row/(%d+)/')),up=up}
     b.taps[#b.taps+1]=tap;connections[#connections+1]=tap
   end
   local specs={}
@@ -372,39 +448,111 @@ local function begin(c,s,plan,holder)
   end
   local cellx=4
   local entrances={}
-  for _,spec in ipairs(specs) do
-    local section=spec.node.section or 1
-    if s._spacing and not entrances[section] then
-      if next(entrances) then cellx=cellx+3*#lanes[section].ports+16 end
-      entrances[section]=cellx-4
+  local two_sided
+  local port_x
+  -- Bus extents follow from the tap columns; levels are shared once they are known.
+  local function span_buses()
+    port_x={}
+    for k,b in pairs(buses) do
+      local first,last=math.huge,-math.huge
+      for _,tap in ipairs(b.taps) do first=math.min(first,tap.x);last=math.max(last,tap.x) end
+      if first==math.huge then first,last=4,8 end
+      b.import_x=first-4;b.export_x=last+4
+      b.minx=first;b.maxx=last
+      for _,port in ipairs(plan.ports) do if port.key==k then
+        local x=port.kind=="in" and b.import_x or b.export_x;port_x[#port_x+1]=x
+        b.minx=math.min(b.minx,x);b.maxx=math.max(b.maxx,x)
+      end end
+      if b.closed then b.minx=b.minx-2;b.maxx=b.maxx+2 end
     end
+    table.sort(port_x)
+    if tight and #lanes==0 then share_bus_rows(buses,plan,two_sided) end
+  end
+  local function bank_options(spec,grid,x,link,routes,rows_plan,notes)
     local row_limit
     if not s._spacing and Paving.axis(s)=='y'and Paving.limit(s)then
       local highest=0;for _,b in pairs(buses)do highest=math.min(highest,b.y-b.above)end
       local pitch=spec.prototype.tile_height+2*spec.reach+2*#spec.requirements+6
       row_limit=math.max(1,math.floor((Paving.limit(s)-(machine_top-highest)-24)/pitch))
     end
-    cellx=Rows.build({g=g,x=cellx,y=machine_top+5+(s._spacing or 0),reach=spec.reach,belt=belt,splitter=splitter,pipe=pipe,pipeug=pipeug,shared=spec.shared,
+    return {g=grid,x=x,y=machine_top+5+(s._spacing or 0),reach=spec.reach,belt=belt,splitter=splitter,pipe=pipe,pipeug=pipeug,shared=spec.shared,
       gap=5,compact=tight,head=machine_top+6,parallel=spec.parallel,underground=underground,
       fluid_compact=(pipe or tight) and not(s._legacy_layout or s._legacy_rate),
       spacing=s._spacing,row_limit=row_limit,
-      ends=ends,connect=connect,events=events,local_routes=rowroutes,plan=plan,recipe=spec.recipe},spec.node,spec.prototype,spec.requirements,spec.chosen)
+      ends=ends,connect=link,events=notes,local_routes=routes,plan=rows_plan,recipe=spec.recipe}
   end
-  local port_x={}
-  for k,b in pairs(buses) do
-    local first,last=math.huge,-math.huge
-    for _,tap in ipairs(b.taps) do first=math.min(first,tap.x);last=math.max(last,tap.x) end
-    if first==math.huge then first,last=4,8 end
-    b.import_x=first-4;b.export_x=last+4
-    b.minx=first;b.maxx=last
-    for _,port in ipairs(plan.ports) do if port.key==k then
-      local x=port.kind=="in" and b.import_x or b.export_x;port_x[#port_x+1]=x
-      b.minx=math.min(b.minx,x);b.maxx=math.max(b.maxx,x)
-    end end
-    if b.closed then b.minx=b.minx-2;b.maxx=b.maxx+2 end
+  local upper,upx,view,axis
+  -- Generous upper bound on the line length; short lines skip the measuring pass.
+  local bound=4
+  for _,spec in ipairs(specs) do
+    local pitch=spec.prototype.tile_height+2*spec.reach+2*#spec.requirements+6
+    local rows=math.ceil(spec.node.count/math.max(1,math.floor(220/pitch)))
+    bound=bound+rows*(spec.prototype.tile_width+2*spec.reach+4*#spec.requirements+20)
   end
-  table.sort(port_x)
-  if tight and #lanes==0 then share_bus_rows(buses,plan) end
+  if tight and #lanes==0 and bound>split_line then
+    -- Measure every bank on a scratch grid, then decide whether a second row of
+    -- banks on the far side of the bus field shortens the line.
+    local measured={}
+    for i,spec in ipairs(specs) do
+      local scratch=G.new();scratch.isolate_items=tight
+      local trial={production_rows={}};local taps={}
+      local right=Rows.build(bank_options(spec,scratch,4,function(k,_,produce,_,x)taps[#taps+1]={key=k,x=x-4,produce=produce}end,{},trial,{}),
+        spec.node,spec.prototype,spec.requirements,spec.chosen)
+      local foot=machine_top
+      for _,row in ipairs(trial.production_rows) do foot=math.max(foot,row.foot or 0) end
+      measured[i]={width=right-4,height=foot-machine_top,taps=taps,eligible=bank_eligible(spec,plan,s)}
+    end
+    local top=0;for _,b in pairs(buses)do top=math.min(top,b.y-b.above)end
+    upper=choose_upper(measured,(machine_top-top)/2,Paving.limit(s),Paving.axis(s))
+    local chosen
+    if upper then
+      two_sided=true
+      -- Slide the upper line until no two taps need the same cells.
+      for shift=0,60 do
+        buses=A.rows(plan,tight,true)
+        local lowx,highx=4,4+shift
+        for i,m in ipairs(measured) do
+          local at
+          if upper[i] then at=highx;highx=highx+m.width else at=lowx;lowx=lowx+m.width end
+          for _,t in ipairs(m.taps) do local b=buses[t.key];b.taps[#b.taps+1]={x=at+t.x,produce=t.produce,up=upper[i]} end
+        end
+        span_buses()
+        if tap_overlaps(buses)==0 then chosen=shift;break end
+      end
+      if not chosen then two_sided=nil;upper=nil;buses=A.rows(plan,tight) end
+    end
+    if upper then
+      local shift=chosen
+      machine_top=0;top=0
+      for _,b in pairs(buses) do machine_top=math.max(machine_top,b.y+b.below);top=math.min(top,b.y-b.above) end
+      for _,b in pairs(buses) do b.taps={} end
+      axis=top+machine_top+1
+      view=g:reflected_view(axis)
+      upx=4+shift
+    end
+  end
+  for i,spec in ipairs(specs) do
+    local section=spec.node.section or 1
+    if s._spacing and not entrances[section] then
+      if next(entrances) then cellx=cellx+3*#lanes[section].ports+16 end
+      entrances[section]=cellx-4
+    end
+    if upper and upper[i] then
+      local routes={};local first_row=#plan.production_rows+1
+      upx=Rows.build(bank_options(spec,view,upx,function(k,port,produce,rate,x)connect(k,flip_point(port,axis),produce,rate,x,true)end,routes,plan,events),
+        spec.node,spec.prototype,spec.requirements,spec.chosen)
+      for _,r in ipairs(routes) do r.from=flip_point(r.from,axis);r.to=flip_point(r.to,axis);rowroutes[#rowroutes+1]=r end
+      for n=first_row,#plan.production_rows do
+        local row=plan.production_rows[n]
+        row.head,row.foot=axis-1-row.head,axis-1-row.foot
+        if row.bounds then row.bounds={x0=row.bounds.x0,y0=row.foot,x1=row.bounds.x1,y1=row.head} end
+      end
+    else
+      cellx=Rows.build(bank_options(spec,g,cellx,connect,rowroutes,plan,events),spec.node,spec.prototype,spec.requirements,spec.chosen)
+    end
+  end
+  if upx then cellx=math.max(cellx,upx);plan.upper_bound=g.miny end
+  span_buses()
   if #lanes>0 then
     local index=0
     for _,lane in ipairs(lanes) do
@@ -559,9 +707,10 @@ local function begin(c,s,plan,holder)
         -- branches can start before all the intervening belts fill.
         local divert=not s._spacing or b.closed or tap.x==b.maxx
           or not tight and (plan.flows[k].controlled or tap.rate>requested/2)
-        tap.splitter=g:add(splitter.name,tap.x+0.5,y+1,4,{
-          input_priority=tap.produce and (tap.external and "left" or "right") or nil,
-          output_priority=tap.produce and "left" or divert and "right" or nil},k)
+        local function side(v)return v and tap.up and(v=='left' and 'right' or 'left') or v end
+        tap.splitter=g:add(splitter.name,tap.x+0.5,tap.up and y or y+1,4,{
+          input_priority=side(tap.produce and (tap.external and "left" or "right") or nil),
+          output_priority=side(tap.produce and "left" or divert and "right" or nil)},k)
       end
       for x=b.minx,b.maxx do
         if not skip[x] then b.sensors[#b.sensors+1]=g:tile(belt.name,x,y,b.closed and x==b.maxx and 0 or 4,nil,k) end
@@ -595,9 +744,9 @@ local function begin(c,s,plan,holder)
   end end
   for _,t in ipairs(connections) do
     local b=buses[t.key];local item=U.split(t.key)=="item"
-    local stub={x=t.x+(item and (t.produce and -1 or 1) or 0),y=b.y+1,d=item and (t.produce and 1 or 2) or nil}
+    local stub={x=t.x+(item and (t.produce and -1 or 1) or 0),y=t.up and b.y-1 or b.y+1,d=item and (t.produce and 1 or t.up and 0 or 2) or nil}
     g:reserve(stub.x,stub.y,t.port.id,not item and t.key or nil)
-    if item then g:reserve(t.x+(t.produce and 1 or -1),b.y+1,"unused-splitter/"..t.key.."/"..t.x) end
+    if item then g:reserve(t.x+(t.produce and 1 or -1),stub.y,"unused-splitter/"..t.key.."/"..t.x) end
     local from=t.produce and t.port or stub
     if item and from.d then for n=1,2 do
       g:reserve(from.x+G.dx[from.d+1]*n,from.y+G.dy[from.d+1]*n,t.port.id)
@@ -881,7 +1030,8 @@ function L.advance(c,s,w,budget)
     if special or t.local_route or t.direct_route then from,to=t.from,t.to
     else
       local b=w.buses[t.key]
-      local stub=kind=="item" and {x=t.x+(t.produce and -1 or 1),y=b.y+1,d=t.produce and 1 or 2,plain=w.plan.flows[t.key].controlled} or {x=t.x,y=b.y+1}
+      local sy=t.up and b.y-1 or b.y+1
+      local stub=kind=="item" and {x=t.x+(t.produce and -1 or 1),y=sy,d=t.produce and 1 or t.up and 0 or 2,plain=w.plan.flows[t.key].controlled} or {x=t.x,y=sy}
       local outward=t.produce or kind=="fluid";from=outward and t.port or stub;to=outward and stub or t.port
     end
     w.search=R.begin(from,to,kind,t.key,prototypes.entity[kind=="item" and w.equipment.belt or w.equipment.pipe],
@@ -901,7 +1051,7 @@ function L.advance(c,s,w,budget)
         w.search.minx=math.max(w.search.minx,w.route_bounds.x0);w.search.maxx=math.min(w.search.maxx,w.route_bounds.x1)
         w.search.miny=math.max(w.search.miny,w.route_bounds.y0);w.search.maxy=math.min(w.search.maxy,w.route_bounds.y1)
       end
-    elseif not t.local_route and(not s._project or not s._project.offset)then w.search.miny=math.max(w.search.miny,w.plan.bus_hierarchy.recipe.bounds.y0-9) end
+    elseif not t.local_route and(not s._project or not s._project.offset)then w.search.miny=math.max(w.search.miny,(t.up and w.plan.upper_bound or w.plan.bus_hierarchy.recipe.bounds.y0)-9) end
     if kind=='item'and w.plan.manual_keys and w.plan.manual_keys[t.key]then
       w.search.minx=math.min(w.search.minx,from.x-4,to.x-4);w.search.maxx=math.max(w.search.maxx,from.x+4,to.x+4)
       w.search.miny=math.min(w.search.miny,from.y-4,to.y-4);w.search.maxy=math.max(w.search.maxy,from.y+4,to.y+4)

@@ -119,35 +119,70 @@ function G:item_edges_valid()
   end end
   return true
 end
+-- Direction and mirror flag an entity needs so its fluid connections reflect
+-- across a horizontal axis. Returns the new base direction and whether the
+-- mirror flag toggles. The third value is false when no rotation reproduces the
+-- reflected fluid connections.
+function G.reflection(proto,d)
+  local nd=(8-d)%16
+  if proto.use_mirroring then return nd,true,true end
+  if #proto.fluidbox_prototypes>0 then
+    -- Non-mirrorable symmetric entities (notably tanks) can require a
+    -- different rotation to preserve their reflected pipe connections.
+    local function ports(direction,reflect)
+      local result={}
+      for _,fb in pairs(proto.fluidbox_prototypes) do for _,conn in pairs(fb.pipe_connections) do
+        local pos=conn.positions[direction/4+1];local face=((conn.direction or 0)+direction)%16
+        local px,py=pos.x,pos.y
+        if reflect then py=-py;face=(8-face)%16 end
+        result[#result+1]=fb.index..":"..conn.connection_type..":"..(conn.flow_direction or "input-output")..":"..face..":"..math.floor(px*2+0.5)..":"..math.floor(py*2+0.5)
+      end end
+      table.sort(result);return table.concat(result,";")
+    end
+    local expected=ports(d,true)
+    for candidate=0,12,4 do if ports(candidate,false)==expected then return candidate,false,true end end
+    return nd,false,false
+  end
+  return nd,false,true
+end
+-- A view of this grid reflected across a horizontal axis: cell row y becomes
+-- axis-1-y. Builders written for one orientation can fill the mirrored side.
+function G:reflected_view(axis)
+  local real=self;local view={entities=self.entities}
+  function view:add(name,x,y,d,extra,key)
+    local nd,toggle=G.reflection(prototypes.entity[name],d or 0)
+    local ex=extra
+    if toggle or extra and(extra.input_priority or extra.output_priority)then
+      ex={};for k,v in pairs(extra or{})do ex[k]=v end
+      if toggle then ex.mirror=not ex.mirror end
+      for _,p in ipairs({"input_priority","output_priority"})do
+        if ex[p]=="left" then ex[p]="right" elseif ex[p]=="right" then ex[p]="left" end
+      end
+    end
+    return real:add(name,x,axis-y,nd,ex,key)
+  end
+  function view:tile(name,x,y,d,extra,key)return self:add(name,x+0.5,y+0.5,d,extra,key)end
+  function view:free(x,y,...)return real:free(x,axis-1-y,...)end
+  function view:reserve(x,y,id,fluid)return real:reserve(x,axis-1-y,id,fluid)end
+  function view:tunnel(kind,x,y,nx,ny)return real:tunnel(kind,x,axis-1-y,nx,axis-1-ny)end
+  function view:tunnel_free(kind,x,y,nx,ny)return real:tunnel_free(kind,x,axis-1-y,nx,axis-1-ny)end
+  return view
+end
 function G:transform(turns,mirror)
   for _,e in ipairs(self.entities) do
-    local proto=prototypes.entity[e.name];local olddirection=e.direction or 0
+    local proto=prototypes.entity[e.name]
     local x,y=e.position.x,e.position.y
     if mirror then y=-y end
     x,y=U.rotate(x,y,turns);e.position={x=x,y=y}
-    local d=e.direction or 0;if mirror then d=(8-d)%16 end;e.direction=(d+turns*4)%16
+    local d=e.direction or 0;local base=d
     if mirror then
+      local toggle;base,toggle=G.reflection(proto,d)
       for _,p in ipairs({"input_priority","output_priority"}) do
         if e[p]=="left" then e[p]="right" elseif e[p]=="right" then e[p]="left" end
       end
-      if proto.use_mirroring then e.mirror=not e.mirror
-      elseif #proto.fluidbox_prototypes>0 then
-        -- Non-mirrorable symmetric entities (notably tanks) can require a
-        -- different rotation to preserve their reflected pipe connections.
-        local function ports(direction,reflect)
-          local result={}
-          for _,fb in pairs(proto.fluidbox_prototypes) do for _,conn in pairs(fb.pipe_connections) do
-            local pos=conn.positions[direction/4+1];local face=((conn.direction or 0)+direction)%16
-            local px,py=pos.x,pos.y
-            if reflect then py=-py;face=(8-face)%16 end
-            result[#result+1]=fb.index..":"..conn.connection_type..":"..(conn.flow_direction or "input-output")..":"..face..":"..math.floor(px*2+0.5)..":"..math.floor(py*2+0.5)
-          end end
-          table.sort(result);return table.concat(result,";")
-        end
-        local expected=ports(olddirection,true)
-        for candidate=0,12,4 do if ports(candidate,false)==expected then e.direction=(candidate+turns*4)%16;break end end
-      end
+      if toggle then e.mirror=not e.mirror end
     end
+    e.direction=(base+turns*4)%16
   end
 end
 return G
